@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+.env
+.env.*
+!.env.example
+.pgdata/
+*.log
+.DS_Store
+coverage/
+playwright-report/
+test-results/
