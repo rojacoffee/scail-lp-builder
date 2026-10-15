@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Versi | 1.0 (draft) |
+| Versi | 1.1 (draft) |
 | Tanggal | 15 Oktober 2026 |
 | Status | Design phase, belum ada kode |
 | Pemilik | Scail (scail.id) |
@@ -27,10 +27,9 @@ Setiap tombol bisa diberi event Meta Pixel / TikTok Pixel sendiri, dan setiap kl
 |---|---|---|
 | Super Admin | Pemilik Scail | Semua brand, buat brand, buat akun, atur domain, lihat semua data |
 | Scail Operator | Tim Scail (ads, desain) | Brand yang di-assign, edit dan publish semua halaman |
-| Brand Owner | Owner/PIC client | Brand miliknya: edit, publish, lead, analytics, kelola anggota brand |
-| Brand Editor | Staf client | Brand miliknya: edit dan publish halaman, lihat lead |
+| Brand Account | Client (satu akun per brand) | Brand miliknya saja: edit, publish, lead, analytics, tracking |
 
-Tidak ada pendaftaran mandiri. Semua akun dibuat oleh Super Admin, dengan username dan password awal yang diberikan Scail.
+Tidak ada pendaftaran mandiri. Semua akun dibuat oleh Super Admin, dengan username dan password awal yang diberikan Scail. Setiap brand hanya mendapat **satu akun** untuk mengakses workspace-nya. Brand tidak bisa membuat akun tambahan.
 
 ### 1.3 Tujuan
 
@@ -86,7 +85,7 @@ Kesimpulan untuk produk: teks utama ada di dalam gambar. Block yang paling penti
 
 | ID | Requirement | Fase |
 |---|---|---|
-| FR-01 | Super Admin bisa membuat brand, akun pengguna, dan mengatur peran | 1 |
+| FR-01 | Super Admin bisa membuat brand, satu akun per brand, akun Scail Operator, dan meng-assign Operator ke brand | 1 |
 | FR-02 | Pengguna login dengan username dan password, bisa ganti password sendiri | 1 |
 | FR-03 | Pengguna hanya melihat brand tempat ia menjadi anggota (kecuali Super Admin) | 1 |
 | FR-04 | Membuat halaman dari template atau dari kosong | 1 |
@@ -95,7 +94,8 @@ Kesimpulan untuk produk: teks utama ada di dalam gambar. Block yang paling penti
 | FR-07 | Simpan draft otomatis, publish membuat snapshot versi yang tidak bisa diubah | 1 |
 | FR-08 | Halaman yang dipublish bisa diakses di `{brand}.scail.id/{slug}`, dan satu halaman bisa dijadikan halaman utama brand (`{brand}.scail.id/`) | 1 |
 | FR-09 | Tiap tombol dan gambar yang bisa diklik punya pengaturan event Meta/TikTok sendiri | 1 |
-| FR-10 | Pengaturan tracking per brand: Meta Pixel ID, TikTok Pixel ID, GA4 ID, Clarity ID | 1 |
+| FR-10 | Pengaturan tracking per brand: Meta Pixel ID, TikTok Pixel ID, GA4 ID, Clarity ID (kolom terstruktur) | 1 |
+| FR-10b | Kode kustom per brand dan per halaman: HTML di `<head>` dan sebelum `</body>`, untuk menempel script dari Meta, TikTok, GA, atau platform lain apa adanya | 1 |
 | FR-11 | Link Shopee/Tokopedia/TikTok otomatis dibuka di app (universal link) bila opsi aktif | 1 |
 | FR-12 | Parameter UTM dan `fbclid`/`ttclid` dari URL halaman diteruskan ke link tombol (bisa dimatikan per tombol) | 1 |
 | FR-13 | Block form lead dengan validasi, redirect ke halaman thank-you atau WA | 1 |
@@ -125,7 +125,7 @@ Kesimpulan untuk produk: teks utama ada di dalam gambar. Block yang paling penti
 | NFR-01 | Halaman publik: HTML di-cache di Cloudflare, purge saat publish. Bundle JS halaman publik < 30 KB gzip (tanpa pixel pihak ketiga) |
 | NFR-02 | Gambar disajikan sebagai WebP, lebar 480/768/1080, `loading="lazy"` kecuali gambar pertama |
 | NFR-03 | Halaman publik tidak memuat kode Puck editor. Render memakai `<Render>` atau renderer sendiri yang ringan |
-| NFR-04 | Password di-hash dengan argon2id. Sesi via cookie httpOnly, Secure, SameSite=Lax |
+| NFR-04 | Password di-hash dengan argon2id. Sesi via cookie `__Host-` (httpOnly, Secure, SameSite=Lax, tanpa atribut Domain) agar tidak terbaca atau tertimpa dari subdomain brand yang menjalankan kode kustom |
 | NFR-05 | Semua query data brand difilter `brandId` di level server (tidak hanya di UI) |
 | NFR-06 | Rate limit login (5x/15 menit per username+IP), endpoint form (per IP), dan endpoint event |
 | NFR-07 | HTML dari pengguna (rich text) disanitasi sebelum render (Puck richtext memakai `dangerouslySetInnerHTML`, issue #1859) |
@@ -150,7 +150,7 @@ Kesimpulan untuk produk: teks utama ada di dalam gambar. Block yang paling penti
 
 - Brand = workspace. Punya nama, slug (dipakai sebagai subdomain), logo, nomor WA default, dan pengaturan tracking.
 - Slug yang dicadangkan dan tidak boleh dipakai brand: `www`, `lp`, `app`, `api`, `admin`, `mail`, `cdn`, `assets`, `origin`, `static`, `status`.
-- Membership: user ↔ brand dengan peran `owner` / `editor`. Super Admin dan Scail Operator adalah peran platform.
+- Membership: user ↔ brand. Brand Account punya tepat satu membership (brand miliknya). Scail Operator bisa punya banyak membership. Super Admin mengakses semua brand tanpa membership.
 - Super Admin bisa reset password, menonaktifkan akun, dan login sebagai pengguna lain untuk support (tercatat di audit log).
 
 ### 4.2 Editor halaman (Fase 1)
@@ -230,6 +230,21 @@ Padanan event Meta → TikTok (mode `auto`):
 
 Event halaman otomatis: `PageView` (Meta/TikTok/GA4) saat halaman dibuka. `ViewContent` opsional per halaman.
 
+### 4.4b Kode kustom (Fase 1)
+
+Selain kolom ID terstruktur (Meta Pixel, TikTok Pixel, GA4, Clarity), tersedia dua kotak kode HTML:
+
+| Level | Kotak | Contoh pemakaian |
+|---|---|---|
+| Brand (berlaku di semua halaman brand) | `<head>`, sebelum `</body>` | Tempel base code TikTok Pixel atau GA4 langsung dari platform |
+| Halaman (tambahan khusus satu halaman) | `<head>`, sebelum `</body>` | Script verifikasi, chat widget, pixel platform lain |
+
+Aturan:
+- Kolom terstruktur tetap disarankan karena event per tombol (ButtonAction) hanya otomatis terkirim ke pixel yang diisi lewat kolom. Script yang ditempel di kode kustom tetap jalan, tapi event per tombol untuk platform itu harus ditambahkan sendiri.
+- Kode kustom hanya disisipkan di halaman publik. Tidak dijalankan di editor maupun preview.
+- Bila kode kustom memuat pixel dengan ID yang sama dengan kolom terstruktur, muncul peringatan agar event tidak tercatat dua kali.
+- Setiap perubahan kode kustom dicatat di audit log.
+
 ### 4.5 Template awal (Fase 1)
 
 | Template | Untuk | Isi |
@@ -245,12 +260,14 @@ Template disimpan sebagai data Puck di tabel `Template`. Super Admin bisa menjad
 - Publish menyimpan `PageVersion` (data JSON beku + nomor versi), mengubah `Page.publishedVersionId`, lalu purge cache Cloudflare untuk URL halaman tersebut.
 - Halaman publik dirender di server dari versi yang dipublish, di-cache Next (cache tag per halaman) dan Cloudflare (`Cache-Control: s-maxage`).
 - Status halaman: `draft`, `published`, `unpublished` (404), `archived`.
-- `noindex` default untuk halaman iklan, bisa diubah per halaman.
+- Halaman boleh diindeks Google secara default (termasuk bio IG). Toggle `noindex` tersedia per halaman, misalnya untuk varian A/B atau halaman promo sementara.
+- `sitemap.xml` per brand berisi halaman yang dipublish dan tidak `noindex`.
 
 ### 4.7 Lead inbox (Fase 1 dasar, Fase 2 lengkap)
 
 - Fase 1: daftar lead per brand, detail (isi form, halaman asal, versi, UTM, waktu), status (`new`, `contacted`, `interested`, `closed_won`, `closed_lost`, `spam`), catatan, tombol "Chat WA" (`wa.me` dengan pesan template).
-- Fase 2: filter (status, halaman, UTM, tanggal), bulk ubah status, export CSV/XLSX, notifikasi lead baru (email atau Telegram, dipilih saat Fase 2).
+- Fase 2: filter (status, halaman, UTM, tanggal), bulk ubah status, export CSV/XLSX.
+- Form dan lead inbox adalah fitur cadangan. Pilot (Niera, Rijau) memakai tombol marketplace, bukan form. Notifikasi lead baru tidak masuk scope.
 - Anti-spam: honeypot, rate limit per IP, validasi nomor WA Indonesia.
 
 ### 4.8 Custom domain (Fase 2)
@@ -263,7 +280,7 @@ Template disimpan sebagai data Puck di tabel `Template`. Super Admin bisa menjad
 
 Alur di dashboard: masukkan domain → sistem mendeteksi subdomain atau apex → tampilkan instruksi → cek otomatis tiap 5 menit sampai 72 jam → status `pending` / `active` / `failed` → pilih halaman yang menjadi halaman utama domain tersebut.
 
-Untuk opsi NS, dashboard menampilkan record yang diimpor Cloudflare (terutama MX, TXT/SPF, DKIM) dan meminta konfirmasi Brand Owner sebelum instruksi ganti NS ditampilkan.
+Untuk opsi NS, dashboard menampilkan record yang diimpor Cloudflare (terutama MX, TXT/SPF, DKIM) dan meminta konfirmasi akun brand sebelum instruksi ganti NS ditampilkan.
 
 ### 4.9 Tracking dan analytics (Fase 2–3)
 
@@ -290,9 +307,9 @@ Untuk opsi NS, dashboard menampilkan record yang diimpor Cloudflare (terutama MX
 flowchart LR
   A[Login Super Admin] --> B[Buat brand<br/>nama, slug, WA]
   B --> C[Isi tracking<br/>Pixel, TikTok, GA4, Clarity]
-  C --> D[Buat akun Brand Owner<br/>username + password awal]
+  C --> D[Buat 1 akun brand<br/>username + password awal]
   D --> E[Kirim kredensial ke client]
-  E --> F[Owner login<br/>wajib ganti password]
+  E --> F[Client login<br/>wajib ganti password]
 ```
 
 ### 5.2 Membuat dan publish halaman
@@ -345,7 +362,7 @@ flowchart TD
   A[Masukkan domain] --> B{Subdomain atau domain utama?}
   B -->|lp.brand.com| C[Tampilkan CNAME ke connect.scail.id]
   B -->|brand.com| D[Buat zone di Cloudflare Scail<br/>impor record lama]
-  D --> E[Owner cek record email<br/>lalu konfirmasi]
+  D --> E[Client cek record email<br/>lalu konfirmasi]
   E --> F[Tampilkan 2 nameserver Cloudflare]
   C --> G[Cek otomatis tiap 5 menit]
   F --> G
@@ -574,7 +591,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-  actor O as Brand Owner
+  actor O as Akun Brand
   participant A as App
   participant CF as Cloudflare for SaaS
   participant DB as Postgres
@@ -600,7 +617,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-  actor O as Brand Owner
+  actor O as Akun Brand
   participant A as App
   participant CF as Cloudflare API
   participant DB as Postgres
@@ -685,7 +702,7 @@ erDiagram
     string id PK
     string userId FK
     string brandId FK
-    BrandRole role "OWNER | EDITOR"
+    BrandRole role "BRAND_ACCOUNT | OPERATOR"
     datetime createdAt
   }
   TrackingConfig {
@@ -696,6 +713,8 @@ erDiagram
     string tiktokPixelId
     string ga4MeasurementId
     string clarityProjectId
+    string customHeadHtml "kode kustom brand"
+    string customBodyEndHtml
     boolean forwardUtmDefault
     boolean openInAppDefault
   }
@@ -708,7 +727,9 @@ erDiagram
     json draftData "data Puck"
     int draftRevision
     string publishedVersionId FK
-    boolean noindex
+    boolean noindex "default false"
+    string customHeadHtml "kode kustom halaman"
+    string customBodyEndHtml
     string updatedById FK
     datetime updatedAt
     datetime createdAt
@@ -904,17 +925,17 @@ Semua route dashboard berada di host `lp.scail.id` dan membutuhkan sesi, kecuali
 | POST | `/api/admin/users/:id/impersonate` | Login sebagai user (audit) |
 | GET / POST | `/api/admin/brands` | Daftar / buat brand |
 | PATCH | `/api/admin/brands/:id` | Ubah brand |
-| POST / DELETE | `/api/admin/brands/:id/members` | Tambah / hapus anggota |
+| POST / DELETE | `/api/admin/brands/:id/members` | Set akun brand, assign / lepas Operator |
 | GET / POST / PATCH | `/api/admin/templates` | Kelola template |
 
 ### 10.3 Brand
 
 | Method | Path | Akses | Fungsi |
 |---|---|---|---|
-| GET / PATCH | `/api/brands/:brandId` | Anggota / Owner | Detail, ubah profil |
-| GET / PUT | `/api/brands/:brandId/tracking` | Owner | Pengaturan Pixel, TikTok, GA4, Clarity, CAPI |
-| POST | `/api/brands/:brandId/tracking/test` | Owner | Kirim test event (Meta test_event_code) |
-| GET / POST / DELETE | `/api/brands/:brandId/members` | Owner | Kelola anggota brand |
+| GET / PATCH | `/api/brands/:brandId` | Akun brand / Scail | Detail, ubah profil |
+| GET / PUT | `/api/brands/:brandId/tracking` | Akun brand / Scail | Pengaturan Pixel, TikTok, GA4, Clarity, CAPI |
+| POST | `/api/brands/:brandId/tracking/test` | Akun brand / Scail | Kirim test event (Meta test_event_code) |
+| GET / PUT | `/api/brands/:brandId/custom-code` | Akun brand / Scail | Kode kustom `<head>` / akhir `<body>` level brand |
 
 ### 10.4 Halaman
 
@@ -929,6 +950,7 @@ Semua route dashboard berada di host `lp.scail.id` dan membutuhkan sesi, kecuali
 | GET | `/api/pages/:pageId/versions` | Riwayat versi |
 | POST | `/api/pages/:pageId/versions/:versionId/restore` | Jadikan draft / publish ulang versi lama |
 | GET | `/api/pages/:pageId/tracking-check` | Daftar tombol + event + peringatan |
+| GET / PUT | `/api/pages/:pageId/custom-code` | Kode kustom level halaman |
 
 ### 10.5 Aset
 
@@ -1007,14 +1029,14 @@ Semua route dashboard berada di host `lp.scail.id` dan membutuhkan sesi, kecuali
 | Brand | Halaman | Template | Catatan migrasi |
 |---|---|---|---|
 | Niera Studio | Bio IG (`nierastudio.id` saat ini) | Bio IG | Event saat ini: AddToWishlist, AddToCart, Lead, ViewContent. Dicocokkan 1:1 |
-| Niera Studio | Order (`nierastudio.id/order-niera` saat ini) | Katalog Produk | 6 produk, tombol Shopee short link. Event AddToWishlist |
+| Niera Studio | Order (`nierastudio.id/order-niera` saat ini) | Katalog Produk | 6 produk, tombol Shopee short link. Event AddToWishlist. Slug tetap `order-niera` |
 | Rijau Snack | Sales page (baru) | Sales Page Promo | Struktur sederhana dulu, referensi Oelek/Kraux |
 
 Langkah migrasi Niera:
 1. Bangun ulang halaman di `niera.scail.id` dan uji paralel dengan iklan kecil.
 2. Bandingkan event di Events Manager dan analytics internal selama 3–7 hari.
 3. Hubungkan `nierastudio.id` (opsi NS, karena domain utama dipakai). Cek MX/email sebelum ganti NS.
-4. Ganti URL di iklan dan bio IG bila path berubah, atau samakan path (`/order-niera`) agar iklan lama tetap jalan.
+4. Path dipertahankan persis sama (`/` untuk bio, `/order-niera` untuk order), jadi link di iklan yang sedang jalan dan bio IG tidak perlu diganti.
 
 ---
 
@@ -1027,16 +1049,24 @@ Langkah migrasi Niera:
 | Email brand putus saat ganti NS | Client kehilangan email | Review record impor wajib + konfirmasi Owner sebelum instruksi NS tampil |
 | Reputasi `scail.id` tercemar LP brand bermasalah | Iklan/website Scail ikut terdampak | Dorong brand memakai domain sendiri (Fase 2). Super Admin bisa unpublish cepat |
 | Pixel diblokir browser | Data Meta kurang | Tracker internal first-party + CAPI (Fase 3) |
+| Kode kustom berisi script rusak atau berbahaya | Halaman brand error, atau script dipakai untuk menyerang dashboard | Kode kustom hanya jalan di halaman publik (tidak di editor/preview), dashboard di host terpisah dengan cookie `__Host-`, perubahan kode kustom dicatat di audit log |
+| Pixel terpasang dua kali (kolom ID + kode kustom) | PageView dan event tercatat ganda | Saat simpan, deteksi `fbq('init'`, `ttq.load`, `gtag('config'` di kode kustom yang ID-nya sama dengan kolom terstruktur, lalu tampilkan peringatan |
 | VPS dipakai bersama | Lonjakan traffic iklan membebani app lain | HTML dan gambar disajikan dari cache Cloudflare/R2, endpoint `/_e` ringan dan di-batch |
 | Event table membengkak | DB lambat | Partisi bulanan, rollup, retensi 13 bulan |
 | Cloudflare for SaaS + tunnel belum teruji | Fase 2 tertunda | Spike teknis di awal Fase 2 |
 
 ---
 
-## 14. Pertanyaan terbuka
+## 14. Keputusan yang sudah diambil
 
-1. Notifikasi lead baru (Fase 2): email, Telegram, atau WhatsApp?
-2. Apakah Brand Owner boleh membuat akun Brand Editor sendiri, atau tetap hanya lewat Super Admin?
-3. Path lama Niera (`/order-niera`) dipertahankan apa adanya saat migrasi?
-4. Apakah TikTok Pixel sudah dipakai Niera/Rijau, atau baru Meta?
-5. Apakah halaman bio IG perlu `index` di Google (SEO nama brand), atau semua `noindex`?
+| Topik | Keputusan |
+|---|---|
+| Akun brand | Satu akun per brand, dibuat Super Admin. Brand tidak bisa menambah akun |
+| Notifikasi lead | Tidak masuk scope. Form dan lead inbox jadi fitur cadangan |
+| Path migrasi | Path lama dipertahankan (`/order-niera`) agar iklan berjalan tidak putus |
+| Pixel | Saat ini hanya Meta. Kolom TikTok Pixel, GA4, Clarity tetap disiapkan, plus kode kustom HTML untuk menempel script apa adanya |
+| SEO | Halaman boleh diindeks secara default, `noindex` opsional per halaman |
+
+## 15. Pertanyaan terbuka
+
+Belum ada.
