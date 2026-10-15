@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getUserForBrand } from "@/lib/auth";
 import { publicUrl, putObject } from "@/lib/storage";
 import { rateLimit } from "@/lib/rate-limit";
+import { csrfCheck } from "@/lib/csrf";
 import type { ImageValue } from "@/blocks/media";
 
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -33,6 +34,8 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/brands/[brandId
 }
 
 export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId]/assets">) {
+  const csrf = csrfCheck(req);
+  if (csrf) return csrf;
   const { brandId } = await ctx.params;
   const user = await getUserForBrand(brandId);
   if (!user) return NextResponse.json({ error: "Tidak diizinkan" }, { status: 403 });

@@ -23,18 +23,18 @@ function absolute(url: string, origin: string): string {
   return /^https?:\/\//.test(url) ? url : `${origin}${url}`;
 }
 
-export async function renderPublishedPage(brandSlug: string, path: string[], origin: string): Promise<CacheEntry> {
+export async function renderPublishedPage(brandSlug: string, path: string[]): Promise<CacheEntry> {
   const key = `${brandSlug}|${path.join("/")}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
-  const entry = await buildPage(brandSlug, path, origin);
+  const entry = await buildPage(brandSlug, path);
   if (cache.size >= MAX_ENTRIES) cache.delete(cache.keys().next().value!);
   cache.set(key, entry);
   return entry;
 }
 
-async function buildPage(brandSlug: string, path: string[], origin: string): Promise<CacheEntry> {
+async function buildPage(brandSlug: string, path: string[]): Promise<CacheEntry> {
   const brand = await prisma.brand.findUnique({
     where: { slug: brandSlug },
     include: { tracking: true },
@@ -77,6 +77,8 @@ async function buildPage(brandSlug: string, path: string[], origin: string): Pro
 
   const title = root.title || page.title;
   const canonical = brandPageUrl(brand.slug, page.id === brand.homePageId ? null : page.slug);
+  // Origin comes from configuration, never from request headers, because the HTML is cached.
+  const origin = new URL(canonical).origin;
   const font = googleFontHref(root.font);
   const og = isImage(root.ogImage) ? absolute(root.ogImage.variants["1080"] ?? root.ogImage.src, origin) : null;
 

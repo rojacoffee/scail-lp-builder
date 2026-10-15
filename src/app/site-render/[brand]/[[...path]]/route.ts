@@ -1,17 +1,15 @@
 import { renderPublishedPage } from "@/lib/site";
 
 // Reached only through proxy.ts rewrites from brand hosts ({brand}.scail.id).
-export async function GET(req: Request, ctx: RouteContext<"/site-render/[brand]/[[...path]]">) {
+export async function GET(_req: Request, ctx: RouteContext<"/site-render/[brand]/[[...path]]">) {
   const { brand, path } = await ctx.params;
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "";
-  const proto = req.headers.get("x-forwarded-proto") ?? (host.includes("localhost") ? "http" : "https");
   const segments = (path ?? []).map((s) => decodeURIComponent(s).toLowerCase());
 
   if (segments.length === 1 && segments[0] === "robots.txt") {
     return new Response(`User-agent: *\nAllow: /\n`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
   }
 
-  const { html, status } = await renderPublishedPage(brand.toLowerCase(), segments, `${proto}://${host}`);
+  const { html, status } = await renderPublishedPage(brand.toLowerCase(), segments);
   return new Response(html, {
     status,
     headers: {
