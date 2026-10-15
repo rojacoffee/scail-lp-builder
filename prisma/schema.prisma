@@ -1,0 +1,303 @@
+// Scail LP Builder schema. Source of truth for the data model is docs/PRD.md §8.
+// Phase 0-1 models only; Domain, Event, stats and experiments land with their phases.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  // Prisma 7: the connection URL lives in prisma.config.ts; the runtime client
+  // uses the pg driver adapter (src/lib/prisma.ts).
+  provider = "postgresql"
+}
+
+enum PlatformRole {
+  SUPER_ADMIN
+  OPERATOR
+  NONE
+}
+
+enum BrandRole {
+  BRAND_ACCOUNT
+  OPERATOR
+}
+
+enum PageStatus {
+  DRAFT
+  PUBLISHED
+  UNPUBLISHED
+  ARCHIVED
+}
+
+enum AssetKind {
+  IMAGE
+  VIDEO
+}
+
+enum AssetStatus {
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum CodePosition {
+  HEAD
+  BODY_END
+}
+
+enum TemplateObjective {
+  BIO
+  CATALOG
+  SALES
+  OTHER
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  INTERESTED
+  CLOSED_WON
+  CLOSED_LOST
+  SPAM
+}
+
+model User {
+  id                 String       @id @default(cuid())
+  username           String       @unique
+  name               String
+  passwordHash       String
+  platformRole       PlatformRole @default(NONE)
+  mustChangePassword Boolean      @default(true)
+  active             Boolean      @default(true)
+  lastLoginAt        DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  sessions        Session[]
+  memberships     Membership[]
+  pagesUpdated    Page[]         @relation("PageUpdatedBy")
+  versionsPublished PageVersion[] @relation("VersionPublishedBy")
+  templates       Template[]
+  assets          Asset[]
+  customCodes     CustomCode[]
+  leadNotes       LeadNote[]
+  auditLogs       AuditLog[]
+}
+
+model Session {
+  id             String   @id @default(cuid())
+  tokenHash      String   @unique
+  userId         String
+  impersonatorId String?
+  expiresAt      DateTime
+  lastActiveAt   DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Brand {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  name            String
+  logoAssetId     String?
+  defaultWaNumber String?
+  homePageId      String?  @unique
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  memberships Membership[]
+  tracking    TrackingConfig?
+  pages       Page[]          @relation("BrandPages")
+  homePage    Page?           @relation("BrandHomePage", fields: [homePageId], references: [id], onDelete: SetNull)
+  assets      Asset[]
+  customCodes CustomCode[]
+  leads       Lead[]
+  auditLogs   AuditLog[]
+}
+
+model Membership {
+  id        String    @id @default(cuid())
+  userId    String
+  brandId   String
+  role      BrandRole
+  createdAt DateTime  @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, brandId])
+  @@index([brandId])
+}
+
+model TrackingConfig {
+  brandId           String   @id
+  metaPixelIds      String[] @default([])
+  metaCapiTokenEnc  String?
+  metaTestEventCode String?
+  tiktokPixelIds    String[] @default([])
+  ga4MeasurementId  String?
+  clarityProjectId  String?
+  leadNotifyEmails  String[] @default([])
+  forwardUtmDefault Boolean  @default(true)
+  openInAppDefault  Boolean  @default(true)
+  updatedAt         DateTime @updatedAt
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+}
+
+model Page {
+  id                 String     @id @default(cuid())
+  brandId            String
+  slug               String
+  title              String
+  status             PageStatus @default(DRAFT)
+  draftData          Json
+  draftRevision      Int        @default(0)
+  publishedVersionId String?    @unique
+  noindex            Boolean    @default(false)
+  pixelOverride      String[]   @default([])
+  updatedById        String?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  brand            Brand         @relation("BrandPages", fields: [brandId], references: [id], onDelete: Cascade)
+  homeOfBrand      Brand?        @relation("BrandHomePage")
+  updatedBy        User?         @relation("PageUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  versions         PageVersion[] @relation("PageVersions")
+  publishedVersion PageVersion?  @relation("PublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
+  customCodes      CustomCode[]
+  leads            Lead[]
+
+  @@unique([brandId, slug])
+  @@index([brandId, status])
+}
+
+model PageVersion {
+  id            String   @id @default(cuid())
+  pageId        String
+  version       Int
+  data          Json
+  meta          Json
+  publishedById String?
+  publishedAt   DateTime @default(now())
+
+  page          Page    @relation("PageVersions", fields: [pageId], references: [id], onDelete: Cascade)
+  publishedOf   Page?   @relation("PublishedVersion")
+  publishedBy   User?   @relation("VersionPublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
+  leads         Lead[]
+
+  @@unique([pageId, version])
+}
+
+model Template {
+  id               String            @id @default(cuid())
+  name             String
+  description      String?
+  objective        TemplateObjective @default(OTHER)
+  data             Json
+  thumbnailAssetId String?
+  sortOrder        Int               @default(0)
+  createdById      String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+}
+
+model Asset {
+  id           String      @id @default(cuid())
+  brandId      String
+  kind         AssetKind   @default(IMAGE)
+  originalName String
+  originalKey  String
+  mime         String
+  variants     Json        @default("{}")
+  width        Int?
+  height       Int?
+  bytes        Int
+  status       AssetStatus @default(PROCESSING)
+  uploadedById String?
+  createdAt    DateTime    @default(now())
+
+  brand      Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  uploadedBy User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([brandId, createdAt])
+}
+
+model CustomCode {
+  id          String       @id @default(cuid())
+  brandId     String
+  pageId      String?
+  name        String
+  position    CodePosition
+  html        String
+  active      Boolean      @default(true)
+  sortOrder   Int          @default(0)
+  updatedById String?
+  updatedAt   DateTime     @updatedAt
+  createdAt   DateTime     @default(now())
+
+  brand     Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  page      Page? @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([brandId, pageId])
+}
+
+model Lead {
+  id            String     @id @default(cuid())
+  brandId       String
+  pageId        String?
+  pageVersionId String?
+  fields        Json
+  name          String?
+  phone         String?
+  email         String?
+  status        LeadStatus @default(NEW)
+  attribution   Json       @default("{}")
+  visitorId     String?
+  eventId       String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  brand       Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  page        Page?        @relation(fields: [pageId], references: [id], onDelete: SetNull)
+  pageVersion PageVersion? @relation(fields: [pageVersionId], references: [id], onDelete: SetNull)
+  notes       LeadNote[]
+
+  @@index([brandId, status, createdAt])
+}
+
+model LeadNote {
+  id        String   @id @default(cuid())
+  leadId    String
+  userId    String?
+  body      String
+  createdAt DateTime @default(now())
+
+  lead Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  userId     String?
+  brandId    String?
+  action     String
+  targetType String?
+  targetId   String?
+  meta       Json     @default("{}")
+  createdAt  DateTime @default(now())
+
+  user  User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  brand Brand? @relation(fields: [brandId], references: [id], onDelete: SetNull)
+
+  @@index([brandId, createdAt])
+  @@index([action, createdAt])
+}

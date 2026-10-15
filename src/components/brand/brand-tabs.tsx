@@ -1,0 +1,30 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
+
+export function BrandTabs({ slug }: { slug: string }) {
+  const pathname = usePathname();
+  const base = `/app/b/${slug}`;
+  const tabs = [
+    { href: base, label: "Halaman", match: (p: string) => p === base || p.startsWith(`${base}/new`) },
+    { href: `${base}/tracking`, label: "Pixel & kode", match: (p: string) => p.startsWith(`${base}/tracking`) },
+  ];
+  return (
+    <nav className="-mb-px mt-4 flex gap-5 overflow-x-auto">
+      {tabs.map((t) => (
+        <Link
+          key={t.href}
+          href={t.href}
+          className={cn(
+            "border-b-2 pb-2.5 text-sm whitespace-nowrap transition-colors",
+            t.match(pathname) ? "border-brand font-medium text-ink" : "border-transparent text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {t.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}

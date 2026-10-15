@@ -1,0 +1,44 @@
+import { prisma } from "@/lib/prisma";
+import { requireBrandBySlug } from "@/lib/auth";
+import { PageBody } from "@/components/page-header";
+import { PixelForm } from "@/components/brand/pixel-form";
+import { CustomCodes } from "@/components/brand/custom-codes";
+
+export default async function TrackingPage({ params }: PageProps<"/app/b/[brandSlug]/tracking">) {
+  const { brandSlug } = await params;
+  const { brand } = await requireBrandBySlug(brandSlug);
+  const [tracking, codes] = await Promise.all([
+    prisma.trackingConfig.upsert({ where: { brandId: brand.id }, create: { brandId: brand.id }, update: {} }),
+    prisma.customCode.findMany({ where: { brandId: brand.id, pageId: null }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
+  ]);
+  return (
+    <PageBody>
+      <section className="rounded-xl border bg-card p-5 md:p-6">
+        <h2 className="font-semibold text-ink">Pixel</h2>
+        <p className="mb-5 text-sm text-muted-foreground">
+          Dipasang otomatis di semua halaman {brand.name}. Event tombol (mis. AddToWishlist) dikirim ke semua Pixel di sini.
+        </p>
+        <PixelForm
+          brandId={brand.id}
+          initial={{
+            metaPixelIds: tracking.metaPixelIds,
+            tiktokPixelIds: tracking.tiktokPixelIds,
+            ga4: tracking.ga4MeasurementId ?? "",
+            clarity: tracking.clarityProjectId ?? "",
+          }}
+        />
+      </section>
+      <section className="rounded-xl border bg-card p-5 md:p-6">
+        <h2 className="font-semibold text-ink">Kode kustom</h2>
+        <p className="mb-5 text-sm text-muted-foreground">
+          Untuk script platform lain (Google Ads, Snap, chat widget, verifikasi domain). Berlaku di semua halaman brand ini, hanya di halaman yang live.
+          Base code Meta Pixel dan TikTok Pixel tidak bisa ditaruh di sini supaya PageView tidak tercatat dua kali.
+        </p>
+        <CustomCodes
+          brandId={brand.id}
+          codes={codes.map((c) => ({ id: c.id, name: c.name, position: c.position, html: c.html, active: c.active }))}
+        />
+      </section>
+    </PageBody>
+  );
+}

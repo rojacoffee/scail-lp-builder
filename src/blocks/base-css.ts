@@ -1,0 +1,60 @@
+// Stylesheet shared by the editor canvas and published pages. Published pages
+// ship this instead of Tailwind so a landing page stays a few KB of CSS.
+export const BASE_CSS = `
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.lpb-page{min-height:100vh;background:var(--lpb-bg,#fff);background-size:cover;background-position:center top;background-attachment:scroll;color:var(--lpb-fg,#111);font-family:var(--lpb-font,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);line-height:1.5}
+.lpb-wrap{width:100%;max-width:var(--lpb-w,480px);margin:0 auto;background:var(--lpb-wrap-bg,transparent);min-height:100vh;position:relative;padding-bottom:var(--lpb-pb,0px)}
+.lpb-wrap img{max-width:100%}
+.lpb-block{position:relative}
+.lpb-img{display:block;text-decoration:none;color:inherit}
+.lpb-img img{display:block;width:100%;height:auto}
+.lpb-img-ph{display:flex;align-items:center;justify-content:center;aspect-ratio:4/3;background:repeating-linear-gradient(45deg,#f1f3f5,#f1f3f5 10px,#e9ecef 10px,#e9ecef 20px);color:#868e96;font:500 13px/1.3 system-ui,sans-serif;text-align:center;padding:16px}
+.lpb-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;text-decoration:none;border:0;cursor:pointer;font-weight:700;text-align:center;line-height:1.2;transition:transform .12s ease,filter .12s ease;-webkit-tap-highlight-color:transparent}
+.lpb-btn:active{transform:scale(.98)}
+.lpb-btn:hover{filter:brightness(1.05)}
+.lpb-btn-auto{width:auto;margin-left:auto;margin-right:auto}
+.lpb-btn-text{display:flex;flex-direction:column;align-items:center}
+.lpb-btn-sub{font-weight:400;font-size:.78em;opacity:.92;margin-top:3px}
+.lpb-btn svg,.lpb-btn img.lpb-ico{width:1.25em;height:1.25em;flex:none}
+.lpb-btn-sm{padding:10px 14px;font-size:14px}
+.lpb-btn-md{padding:14px 18px;font-size:16px}
+.lpb-btn-lg{padding:18px 20px;font-size:20px}
+@keyframes lpb-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+.lpb-pulse{animation:lpb-pulse 1.6s ease-in-out infinite}
+.lpb-stack{display:flex;flex-direction:column}
+.lpb-grid{display:grid;grid-template-columns:repeat(var(--lpb-cols,2),minmax(0,1fr))}
+.lpb-card{display:flex;flex-direction:column;align-items:stretch;text-align:center}
+.lpb-card-img{display:block;width:100%;height:auto;border-radius:var(--lpb-card-r,0px)}
+.lpb-card-badge{position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:999px;font:700 11px/1.3 system-ui,sans-serif}
+.lpb-card-media{position:relative}
+.lpb-card-name{font-weight:700;margin:10px 0 2px;font-size:17px;line-height:1.25}
+.lpb-card-price{font-weight:700;font-size:18px}
+.lpb-card-strike{text-decoration:line-through;opacity:.55;font-size:13px;font-weight:400;margin-right:6px}
+.lpb-card .lpb-btn{margin-top:10px}
+.lpb-h{margin:0;line-height:1.2}
+.lpb-text{margin:0;white-space:normal}
+.lpb-text p{margin:0 0 .6em}
+.lpb-text p:last-child{margin-bottom:0}
+.lpb-divider{border:0;margin:0}
+.lpb-logos{display:grid;grid-template-columns:repeat(var(--lpb-cols,4),minmax(0,1fr));align-items:center}
+.lpb-logos img{display:block;width:100%;height:auto;object-fit:contain}
+.lpb-logos-title{text-align:center;font-weight:700;margin:0 0 12px}
+.lpb-video{position:relative;width:100%;aspect-ratio:var(--lpb-ar,16/9);background:#000;overflow:hidden}
+.lpb-video iframe,.lpb-video video{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.lpb-cd{display:flex;justify-content:center;gap:8px}
+.lpb-cd-unit{display:flex;flex-direction:column;align-items:center;min-width:58px;padding:8px 6px;border-radius:8px}
+.lpb-cd-num{font-weight:800;font-size:24px;line-height:1;font-variant-numeric:tabular-nums}
+.lpb-cd-lbl{font-size:11px;margin-top:4px;opacity:.85}
+.lpb-cd-title{text-align:center;font-weight:700;margin:0 0 10px}
+.lpb-cd-done{text-align:center;font-weight:700}
+.lpb-sticky{position:fixed;left:0;right:0;bottom:0;z-index:50;pointer-events:none}
+.lpb-sticky-inner{max-width:var(--lpb-w,480px);margin:0 auto;padding:10px 12px calc(10px + env(safe-area-inset-bottom));pointer-events:auto;transform:translateY(120%);transition:transform .25s ease}
+.lpb-sticky.is-visible .lpb-sticky-inner{transform:none}
+.lpb-sticky-edit{position:relative;border:2px dashed #30afff;border-radius:10px;padding:8px}
+.lpb-sticky-edit .lpb-sticky-inner{transform:none;padding:0}
+.lpb-sticky-tag{display:block;font:600 11px/1.4 system-ui,sans-serif;color:#0b2540;background:#e7f5ff;border-radius:6px;padding:2px 8px;margin-bottom:6px;width:max-content}
+.lpb-section{position:relative;background-size:cover;background-position:center}
+.lpb-badge-powered{display:block;text-align:center;font:12px/1.4 system-ui,sans-serif;opacity:.5;padding:16px 0}
+`;

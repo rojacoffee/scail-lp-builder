@@ -1,0 +1,123 @@
+import "server-only";
+import { prisma } from "@/lib/prisma";
+import { BASE_CSS } from "@/blocks/base-css";
+import { renderBlocks, walkBlocks, type PageData } from "@/blocks/render";
+import { DEFAULT_ROOT, googleFontHref, rootStyle, type RootProps } from "@/blocks/root";
+import { isImage } from "@/blocks/media";
+import { brandPageUrl } from "@/lib/hosts";
+import { pixelHeadHtml } from "@/lib/tracking";
+import { escapeHtml, renderToHtml, styleToString } from "@/lib/html";
+
+// Published pages are rendered to a full HTML string (no React runtime on the
+// client) and kept in a per-process cache until the next publish (PRD §6.4).
+
+type CacheEntry = { html: string; status: number };
+const cache = new Map<string, CacheEntry>();
+const MAX_ENTRIES = 500;
+
+export function invalidateBrandCache(brandSlug: string) {
+  for (const key of cache.keys()) if (key.startsWith(`${brandSlug}|`)) cache.delete(key);
+}
+
+function absolute(url: string, origin: string): string {
+  return /^https?:\/\//.test(url) ? url : `${origin}${url}`;
+}
+
+export async function renderPublishedPage(brandSlug: string, path: string[], origin: string): Promise<CacheEntry> {
+  const key = `${brandSlug}|${path.join("/")}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+
+  const entry = await buildPage(brandSlug, path, origin);
+  if (cache.size >= MAX_ENTRIES) cache.delete(cache.keys().next().value!);
+  cache.set(key, entry);
+  return entry;
+}
+
+async function buildPage(brandSlug: string, path: string[], origin: string): Promise<CacheEntry> {
+  const brand = await prisma.brand.findUnique({
+    where: { slug: brandSlug },
+    include: { tracking: true },
+  });
+  if (!brand || !brand.active) return notFoundPage();
+
+  // Pages live at one level: /{slug}. The bare host serves the brand home page.
+  if (path.length > 1) return notFoundPage();
+  const page = await prisma.page.findFirst({
+    where: path.length === 0 ? { id: brand.homePageId ?? "__none__", brandId: brand.id } : { brandId: brand.id, slug: path[0] },
+    include: { publishedVersion: true },
+  });
+  if (!page || page.status !== "PUBLISHED" || !page.publishedVersion) return notFoundPage();
+
+  const data = page.publishedVersion.data as unknown as PageData;
+  const root: RootProps = { ...DEFAULT_ROOT, ...((data.root?.props ?? {}) as Partial<RootProps>) };
+
+  let hasSticky = false;
+  walkBlocks(data, (b) => {
+    if (b.type === "StickyCta") hasSticky = true;
+  });
+
+  const body = renderToHtml(renderBlocks(data.content, { isEditing: false, defaultWa: brand.defaultWaNumber }));
+
+  const t = brand.tracking;
+  const pixelIds = page.pixelOverride.length ? page.pixelOverride : null;
+  const pixels = pixelHeadHtml({
+    meta: (t?.metaPixelIds ?? []).filter((id) => !pixelIds || pixelIds.includes(id)),
+    tiktok: (t?.tiktokPixelIds ?? []).filter((id) => !pixelIds || pixelIds.includes(id)),
+    ga4: t?.ga4MeasurementId ?? null,
+    clarity: t?.clarityProjectId ?? null,
+  });
+
+  const codes = await prisma.customCode.findMany({
+    where: { brandId: brand.id, active: true, OR: [{ pageId: null }, { pageId: page.id }] },
+    orderBy: [{ pageId: { sort: "asc", nulls: "first" } }, { sortOrder: "asc" }, { createdAt: "asc" }],
+  });
+  const headCode = codes.filter((c) => c.position === "HEAD").map((c) => c.html).join("\n");
+  const bodyCode = codes.filter((c) => c.position === "BODY_END").map((c) => c.html).join("\n");
+
+  const title = root.title || page.title;
+  const canonical = brandPageUrl(brand.slug, page.id === brand.homePageId ? null : page.slug);
+  const font = googleFontHref(root.font);
+  const og = isImage(root.ogImage) ? absolute(root.ogImage.variants["1080"] ?? root.ogImage.src, origin) : null;
+
+  const head = [
+    `<meta charset="utf-8">`,
+    `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`,
+    `<title>${escapeHtml(title)}</title>`,
+    root.description ? `<meta name="description" content="${escapeHtml(root.description)}">` : "",
+    page.noindex ? `<meta name="robots" content="noindex, nofollow">` : "",
+    `<link rel="canonical" href="${escapeHtml(canonical)}">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:title" content="${escapeHtml(title)}">`,
+    root.description ? `<meta property="og:description" content="${escapeHtml(root.description)}">` : "",
+    og ? `<meta property="og:image" content="${escapeHtml(og)}">` : "",
+    `<meta name="twitter:card" content="${og ? "summary_large_image" : "summary"}">`,
+    font ? `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${font}">` : "",
+    `<style>${BASE_CSS}</style>`,
+    pixels,
+    headCode,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const html = `<!doctype html>
+<html lang="id">
+<head>
+${head}
+</head>
+<body>
+<div class="lpb-page" style="${escapeHtml(styleToString(rootStyle(root, hasSticky) as Record<string, unknown>))}"><div class="lpb-wrap">${body}</div></div>
+${bodyCode}
+<script src="/lpb/runtime.js" defer></script>
+</body>
+</html>`;
+
+  return { html, status: 200 };
+}
+
+function notFoundPage(): CacheEntry {
+  return {
+    status: 404,
+    html: `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Halaman tidak ditemukan</title><style>body{font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#333;background:#f8f9fa}main{text-align:center;padding:24px}</style></head><body><main><h1 style="font-size:20px">Halaman tidak ditemukan</h1><p>Link yang kamu buka mungkin sudah tidak aktif.</p></main></body></html>`,
+  };
+}

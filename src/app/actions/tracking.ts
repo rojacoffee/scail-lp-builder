@@ -1,0 +1,116 @@
+"use server";
+
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { getUserForBrand } from "@/lib/auth";
+import { writeAuditLog } from "@/lib/audit";
+import { invalidateBrandCache } from "@/lib/site";
+import { CLARITY_RE, GA4_RE, META_PIXEL_RE, TIKTOK_PIXEL_RE, cleanIdList, scanCustomCode, type ScanResult } from "@/lib/tracking";
+
+async function brandFor(brandId: string) {
+  const user = await getUserForBrand(brandId);
+  if (!user) return null;
+  const brand = await prisma.brand.findUnique({ where: { id: brandId } });
+  return brand ? { user, brand } : null;
+}
+
+const PixelSchema = z.object({
+  brandId: z.string().min(1),
+  metaPixelIds: z.array(z.string()).max(10),
+  tiktokPixelIds: z.array(z.string()).max(10),
+  ga4: z.string().trim().toUpperCase(),
+  clarity: z.string().trim().toLowerCase(),
+});
+
+export type TrackingState = { error?: string; ok?: string } | undefined;
+
+export async function saveTrackingAction(input: z.input<typeof PixelSchema>): Promise<TrackingState> {
+  const parsed = PixelSchema.safeParse(input);
+  if (!parsed.success) return { error: "Data tidak valid." };
+  const r = await brandFor(parsed.data.brandId);
+  if (!r) return { error: "Tidak diizinkan." };
+  const { metaPixelIds, tiktokPixelIds, ga4, clarity } = parsed.data;
+
+  const badMeta = metaPixelIds.map((s) => s.trim()).filter((s) => s && !META_PIXEL_RE.test(s));
+  if (badMeta.length) return { error: `Meta Pixel ID harus angka 8-20 digit: ${badMeta.join(", ")}` };
+  const badTiktok = tiktokPixelIds.map((s) => s.trim().toUpperCase()).filter((s) => s && !TIKTOK_PIXEL_RE.test(s));
+  if (badTiktok.length) return { error: `TikTok Pixel ID tidak valid: ${badTiktok.join(", ")}` };
+  if (ga4 && !GA4_RE.test(ga4)) return { error: "GA4 Measurement ID harus berformat G-XXXXXXX." };
+  if (clarity && !CLARITY_RE.test(clarity)) return { error: "Clarity Project ID tidak valid." };
+
+  const data = {
+    metaPixelIds: cleanIdList(metaPixelIds, META_PIXEL_RE),
+    tiktokPixelIds: cleanIdList(tiktokPixelIds, TIKTOK_PIXEL_RE, true),
+    ga4MeasurementId: ga4 || null,
+    clarityProjectId: clarity || null,
+  };
+  await prisma.trackingConfig.upsert({ where: { brandId: r.brand.id }, create: { brandId: r.brand.id, ...data }, update: data });
+  invalidateBrandCache(r.brand.slug);
+  await writeAuditLog({ userId: r.user.id, brandId: r.brand.id, action: "tracking.update", meta: data });
+  revalidatePath(`/app/b/${r.brand.slug}/tracking`);
+  return { ok: "Pengaturan pixel tersimpan. Berlaku langsung di halaman yang sudah live." };
+}
+
+const CodeSchema = z.object({
+  brandId: z.string().min(1),
+  codeId: z.string().optional(),
+  name: z.string().trim().min(1, "Nama wajib diisi.").max(80),
+  position: z.enum(["HEAD", "BODY_END"]),
+  html: z.string().max(20_000, "Kode maksimal 20.000 karakter."),
+  active: z.boolean(),
+});
+
+export type CodeResult = { error?: string; ok?: boolean; scan?: ScanResult };
+
+export async function saveCustomCodeAction(input: z.input<typeof CodeSchema>): Promise<CodeResult> {
+  const parsed = CodeSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  const r = await brandFor(parsed.data.brandId);
+  if (!r) return { error: "Tidak diizinkan." };
+  const { codeId, name, position, html, active } = parsed.data;
+
+  // Meta/TikTok base code always brings its own PageView, which would double
+  // count on every pixel on the page. Those go into the structured fields instead.
+  const scan = scanCustomCode(html);
+  if (scan.blocked) return { scan };
+
+  if (codeId) {
+    const existing = await prisma.customCode.findFirst({ where: { id: codeId, brandId: r.brand.id } });
+    if (!existing) return { error: "Kode tidak ditemukan." };
+    await prisma.customCode.update({ where: { id: codeId }, data: { name, position, html, active, updatedById: r.user.id } });
+  } else {
+    const count = await prisma.customCode.count({ where: { brandId: r.brand.id, pageId: null } });
+    if (count >= 30) return { error: "Maksimal 30 kode kustom per brand." };
+    await prisma.customCode.create({ data: { brandId: r.brand.id, name, position, html, active, sortOrder: count, updatedById: r.user.id } });
+  }
+  invalidateBrandCache(r.brand.slug);
+  await writeAuditLog({ userId: r.user.id, brandId: r.brand.id, action: codeId ? "custom_code.update" : "custom_code.create", meta: { name, position, active, length: html.length } });
+  revalidatePath(`/app/b/${r.brand.slug}/tracking`);
+  return { ok: true, scan };
+}
+
+export async function deleteCustomCodeAction(brandId: string, codeId: string): Promise<void> {
+  const r = await brandFor(brandId);
+  if (!r) return;
+  await prisma.customCode.deleteMany({ where: { id: codeId, brandId } });
+  invalidateBrandCache(r.brand.slug);
+  await writeAuditLog({ userId: r.user.id, brandId, action: "custom_code.delete", targetId: codeId });
+  revalidatePath(`/app/b/${r.brand.slug}/tracking`);
+}
+
+/** "Pindahkan ke Pixel terstruktur": add IDs found in a pasted base code. */
+export async function adoptPixelIdsAction(brandId: string, metaIds: string[], tiktokIds: string[]): Promise<TrackingState> {
+  const r = await brandFor(brandId);
+  if (!r) return { error: "Tidak diizinkan." };
+  const current = await prisma.trackingConfig.upsert({ where: { brandId }, create: { brandId }, update: {} });
+  const data = {
+    metaPixelIds: cleanIdList([...current.metaPixelIds, ...metaIds], META_PIXEL_RE),
+    tiktokPixelIds: cleanIdList([...current.tiktokPixelIds, ...tiktokIds], TIKTOK_PIXEL_RE, true),
+  };
+  await prisma.trackingConfig.update({ where: { brandId }, data });
+  invalidateBrandCache(r.brand.slug);
+  await writeAuditLog({ userId: r.user.id, brandId, action: "tracking.adopt_from_code", meta: data });
+  revalidatePath(`/app/b/${r.brand.slug}/tracking`);
+  return { ok: "Pixel ID dipindahkan ke pengaturan Pixel." };
+}

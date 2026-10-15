@@ -1,0 +1,48 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { resolveHost } from "@/lib/hosts";
+
+// Next 16 renamed Middleware to Proxy. One app serves two kinds of hosts:
+//   lp.scail.id (and localhost / Tailscale IP)  → dashboard + editor
+//   {brand}.scail.id / custom domains            → published landing pages
+// Brand hosts are rewritten to the internal /site-render tree. The session check
+// here is cookie-presence only; the authoritative check happens in the layouts.
+const SESSION_COOKIES = ["__Host-lpb_session", "lpb_session"];
+
+export function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const target = resolveHost(request.headers.get("host"));
+
+  if (target.kind === "app") {
+    // The render tree is only reachable through a brand host.
+    if (pathname.startsWith("/site-render")) {
+      return new NextResponse("Not found", { status: 404 });
+    }
+    const hasSession = SESSION_COOKIES.some((name) => request.cookies.has(name));
+    if (pathname.startsWith("/app") && !hasSession) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      url.search = "";
+      url.searchParams.set("next", pathname);
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next();
+  }
+
+  if (target.kind === "custom") {
+    // Custom domains arrive in Phase 2 (PRD §4.8).
+    return new NextResponse("Not found", { status: 404 });
+  }
+
+  // Brand host: never expose dashboard or API routes here.
+  if (pathname.startsWith("/app") || pathname.startsWith("/api") || pathname.startsWith("/login")) {
+    return new NextResponse("Not found", { status: 404 });
+  }
+
+  const url = request.nextUrl.clone();
+  url.pathname = `/site-render/${target.brandSlug}${pathname === "/" ? "" : pathname}`;
+  return NextResponse.rewrite(url);
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|lpb/|lpb-media/).*)"],
+};
