@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Versi | 1.1 (draft) |
+| Versi | 1.2 (draft) |
 | Tanggal | 15 Oktober 2026 |
 | Status | Design phase, belum ada kode |
 | Pemilik | Scail (scail.id) |
@@ -94,12 +94,13 @@ Kesimpulan untuk produk: teks utama ada di dalam gambar. Block yang paling penti
 | FR-07 | Simpan draft otomatis, publish membuat snapshot versi yang tidak bisa diubah | 1 |
 | FR-08 | Halaman yang dipublish bisa diakses di `{brand}.scail.id/{slug}`, dan satu halaman bisa dijadikan halaman utama brand (`{brand}.scail.id/`) | 1 |
 | FR-09 | Tiap tombol dan gambar yang bisa diklik punya pengaturan event Meta/TikTok sendiri | 1 |
-| FR-10 | Pengaturan tracking per brand: Meta Pixel ID, TikTok Pixel ID, GA4 ID, Clarity ID (kolom terstruktur) | 1 |
-| FR-10b | Kode kustom per brand dan per halaman: HTML di `<head>` dan sebelum `</body>`, untuk menempel script dari Meta, TikTok, GA, atau platform lain apa adanya | 1 |
+| FR-10 | Pengaturan tracking per brand: **satu atau lebih** Meta Pixel ID dan TikTok Pixel ID, GA4 ID, Clarity ID (kolom terstruktur, tombol + untuk menambah ID) | 1 |
+| FR-10b | Kode kustom per brand dan per halaman, **bisa lebih dari satu** (tombol +). Tiap kode punya nama, posisi (`<head>` / sebelum `</body>`), dan status aktif | 1 |
 | FR-11 | Link Shopee/Tokopedia/TikTok otomatis dibuka di app (universal link) bila opsi aktif | 1 |
 | FR-12 | Parameter UTM dan `fbclid`/`ttclid` dari URL halaman diteruskan ke link tombol (bisa dimatikan per tombol) | 1 |
 | FR-13 | Block form lead dengan validasi, redirect ke halaman thank-you atau WA | 1 |
 | FR-14 | Lead inbox per brand: daftar, detail, sumber/UTM, status, catatan, tombol chat WA | 1 |
+| FR-14b | Notifikasi email saat ada lead baru, ke satu atau lebih alamat email per brand | 2 |
 | FR-15 | Rollback ke versi publish sebelumnya | 1 |
 | FR-16 | Custom domain: subdomain brand via CNAME (Cloudflare for SaaS) | 2 |
 | FR-17 | Custom domain: domain utama brand via zone di akun Cloudflare Scail (ganti NS) | 2 |
@@ -211,7 +212,7 @@ type MetaStandardEvent =
 ```
 
 Saat diklik, urutannya:
-1. Kirim event ke Pixel yang aktif (`fbq('track', …, {eventID})`, `ttq.track`, `gtag('event', …)`), dengan `eventID` yang sama untuk deduplikasi CAPI di Fase 3.
+1. Kirim event ke semua Pixel yang aktif (`fbq('track', …, {eventID})` terkirim ke semua Meta Pixel ID yang di-init, `ttq.track` ke semua TikTok Pixel, `gtag('event', …)`), dengan `eventID` yang sama untuk deduplikasi CAPI di Fase 3.
 2. Kirim event klik ke tracker internal (`navigator.sendBeacon`).
 3. Navigasi setelah event terkirim atau maksimal 300 ms.
 
@@ -230,19 +231,25 @@ Padanan event Meta → TikTok (mode `auto`):
 
 Event halaman otomatis: `PageView` (Meta/TikTok/GA4) saat halaman dibuka. `ViewContent` opsional per halaman.
 
-### 4.4b Kode kustom (Fase 1)
+### 4.4b Pixel terstruktur dan kode kustom (Fase 1)
 
-Selain kolom ID terstruktur (Meta Pixel, TikTok Pixel, GA4, Clarity), tersedia dua kotak kode HTML:
+**Pixel terstruktur (disarankan untuk Meta dan TikTok).** Di pengaturan tracking brand ada daftar Meta Pixel ID dan daftar TikTok Pixel ID, masing-masing dengan tombol + untuk menambah ID. Sistem memuat base code tiap platform satu kali, men-`init` semua ID, mengirim satu PageView, lalu mengirim event tombol ke semua ID tersebut. Override per halaman tersedia: halaman bisa memakai semua pixel brand atau memilih sebagian.
 
-| Level | Kotak | Contoh pemakaian |
+**Kode kustom (untuk platform lain).** Daftar blok kode dengan tombol +, di dua level:
+
+| Level | Berlaku untuk | Contoh pemakaian |
 |---|---|---|
-| Brand (berlaku di semua halaman brand) | `<head>`, sebelum `</body>` | Tempel base code TikTok Pixel atau GA4 langsung dari platform |
-| Halaman (tambahan khusus satu halaman) | `<head>`, sebelum `</body>` | Script verifikasi, chat widget, pixel platform lain |
+| Brand | Semua halaman brand | GA4 versi lengkap, Google Ads tag, Snap/Pinterest pixel, verifikasi domain |
+| Halaman | Satu halaman saja | Chat widget, script khusus promo |
 
-Aturan:
-- Kolom terstruktur tetap disarankan karena event per tombol (ButtonAction) hanya otomatis terkirim ke pixel yang diisi lewat kolom. Script yang ditempel di kode kustom tetap jalan, tapi event per tombol untuk platform itu harus ditambahkan sendiri.
+Tiap blok kode punya: nama, posisi (`<head>` atau sebelum `</body>`), status aktif/nonaktif, dan urutan.
+
+**Aturan anti-double trigger:**
+- Saat kode kustom disimpan, sistem memindai base code Meta (`fbq('init', …)`) dan TikTok (`ttq.load(…)`).
+- Bila ditemukan, kode tersebut **tidak disimpan sebagai kode kustom**. Dashboard menawarkan "Pindahkan ke Pixel terstruktur": ID-nya diambil dan ditambahkan ke daftar Pixel ID, potongan base code dibuang.
+- Alasannya: base code Meta/TikTok yang ditempel manual selalu membawa `PageView` sendiri. Karena semua pixel di halaman berbagi satu `fbq`/`ttq`, PageView itu terkirim ke **semua** pixel, termasuk yang dimuat sistem, sehingga PageView tercatat ganda.
+- Tag GA4 (`gtag('config', …)`) dengan ID yang sama dengan kolom GA4 juga diberi peringatan.
 - Kode kustom hanya disisipkan di halaman publik. Tidak dijalankan di editor maupun preview.
-- Bila kode kustom memuat pixel dengan ID yang sama dengan kolom terstruktur, muncul peringatan agar event tidak tercatat dua kali.
 - Setiap perubahan kode kustom dicatat di audit log.
 
 ### 4.5 Template awal (Fase 1)
@@ -267,7 +274,8 @@ Template disimpan sebagai data Puck di tabel `Template`. Super Admin bisa menjad
 
 - Fase 1: daftar lead per brand, detail (isi form, halaman asal, versi, UTM, waktu), status (`new`, `contacted`, `interested`, `closed_won`, `closed_lost`, `spam`), catatan, tombol "Chat WA" (`wa.me` dengan pesan template).
 - Fase 2: filter (status, halaman, UTM, tanggal), bulk ubah status, export CSV/XLSX.
-- Form dan lead inbox adalah fitur cadangan. Pilot (Niera, Rijau) memakai tombol marketplace, bukan form. Notifikasi lead baru tidak masuk scope.
+- Form dan lead inbox adalah fitur cadangan. Pilot (Niera, Rijau) memakai tombol marketplace, bukan form.
+- Notifikasi email lead baru (Fase 2): dikirim lewat Resend dari `notifikasi@scail.id` ke daftar email penerima per brand (diatur Super Admin atau akun brand). Isi email: nama, nomor WA, halaman asal, UTM, dan tombol "Buka di inbox" serta "Chat WA". Bila pengiriman gagal, dicoba ulang maksimal 3 kali lewat antrean job. Lead tetap tersimpan walau email gagal.
 - Anti-spam: honeypot, rate limit per IP, validasi nomor WA Indonesia.
 
 ### 4.8 Custom domain (Fase 2)
@@ -578,6 +586,10 @@ sequenceDiagram
   A->>DB: INSERT Lead + Event form_submit
   A-->>V: 200 {redirect}
   V->>M: fbq track Lead {eventID}
+  opt Fase 2: notifikasi email
+    A->>DB: INSERT Job send_lead_email
+    Note over A: Worker kirim via Resend, retry maks 3x
+  end
   opt Fase 3: CAPI aktif
     A->>C: POST event Lead {event_id sama, hashed phone/email, fbc, fbp}
     alt CAPI gagal
@@ -666,6 +678,8 @@ erDiagram
   User ||--o{ AuditLog : acts
   Brand ||--o{ AuditLog : scope
   Brand ||--o{ Experiment : runs
+  Brand ||--o{ CustomCode : has
+  Page ||--o{ CustomCode : has
   Experiment ||--o{ ExperimentVariant : has
   ExperimentVariant }o--|| Page : uses
 
@@ -707,14 +721,13 @@ erDiagram
   }
   TrackingConfig {
     string brandId PK
-    string metaPixelId
+    string_array metaPixelIds
     string metaCapiTokenEnc "encrypted"
     string metaTestEventCode
-    string tiktokPixelId
+    string_array tiktokPixelIds
     string ga4MeasurementId
     string clarityProjectId
-    string customHeadHtml "kode kustom brand"
-    string customBodyEndHtml
+    string_array leadNotifyEmails
     boolean forwardUtmDefault
     boolean openInAppDefault
   }
@@ -728,8 +741,7 @@ erDiagram
     int draftRevision
     string publishedVersionId FK
     boolean noindex "default false"
-    string customHeadHtml "kode kustom halaman"
-    string customBodyEndHtml
+    string_array pixelOverride "nullable, subset ID pixel brand"
     string updatedById FK
     datetime updatedAt
     datetime createdAt
@@ -742,6 +754,18 @@ erDiagram
     json meta "title, og, fonts"
     string publishedById FK
     datetime publishedAt
+  }
+  CustomCode {
+    string id PK
+    string brandId FK
+    string pageId FK "nullable, null = level brand"
+    string name
+    CodePosition position "HEAD | BODY_END"
+    string html
+    boolean active
+    int sortOrder
+    string updatedById FK
+    datetime updatedAt
   }
   Template {
     string id PK
@@ -892,6 +916,7 @@ Disamakan dengan stack Scail agar perawatan mudah. Versi exact dikunci saat scaf
 | Storage | Cloudflare R2 via `@aws-sdk/client-s3` + presigned URL | Custom domain `assets.scail.id` |
 | Gambar | `sharp` | WebP multi-ukuran |
 | Export | `exceljs` (XLSX), CSV stream | Fase 2 |
+| Email | Resend (`resend` SDK), pengirim `notifikasi@scail.id` | Fase 2. Butuh record DNS Resend (SPF/DKIM) di zone `scail.id` |
 | Cloudflare | REST API: cache purge, custom hostnames, zones, DNS records | Token terbatas per izin |
 | Tunnel | `cloudflared` (tunnel `scail-web` yang sudah ada) | Tambah ingress |
 | Proses | systemd user service `scail-lp.service` (:4005) + `scail-lp-db.service` | Linger sudah aktif |
@@ -935,7 +960,10 @@ Semua route dashboard berada di host `lp.scail.id` dan membutuhkan sesi, kecuali
 | GET / PATCH | `/api/brands/:brandId` | Akun brand / Scail | Detail, ubah profil |
 | GET / PUT | `/api/brands/:brandId/tracking` | Akun brand / Scail | Pengaturan Pixel, TikTok, GA4, Clarity, CAPI |
 | POST | `/api/brands/:brandId/tracking/test` | Akun brand / Scail | Kirim test event (Meta test_event_code) |
-| GET / PUT | `/api/brands/:brandId/custom-code` | Akun brand / Scail | Kode kustom `<head>` / akhir `<body>` level brand |
+| GET / POST | `/api/brands/:brandId/custom-codes` | Akun brand / Scail | Daftar / tambah kode kustom level brand |
+| PATCH / DELETE | `/api/custom-codes/:codeId` | Akun brand / Scail | Ubah, aktif/nonaktif, urutkan, hapus |
+| POST | `/api/custom-codes/scan` | Akun brand / Scail | Pindai kode sebelum disimpan (deteksi base code Meta/TikTok/GA4) |
+| GET / PUT | `/api/brands/:brandId/lead-notify` | Akun brand / Scail | Daftar email penerima notifikasi lead (Fase 2) |
 
 ### 10.4 Halaman
 
@@ -950,7 +978,7 @@ Semua route dashboard berada di host `lp.scail.id` dan membutuhkan sesi, kecuali
 | GET | `/api/pages/:pageId/versions` | Riwayat versi |
 | POST | `/api/pages/:pageId/versions/:versionId/restore` | Jadikan draft / publish ulang versi lama |
 | GET | `/api/pages/:pageId/tracking-check` | Daftar tombol + event + peringatan |
-| GET / PUT | `/api/pages/:pageId/custom-code` | Kode kustom level halaman |
+| GET / POST | `/api/pages/:pageId/custom-codes` | Daftar / tambah kode kustom level halaman |
 
 ### 10.5 Aset
 
@@ -1050,7 +1078,8 @@ Langkah migrasi Niera:
 | Reputasi `scail.id` tercemar LP brand bermasalah | Iklan/website Scail ikut terdampak | Dorong brand memakai domain sendiri (Fase 2). Super Admin bisa unpublish cepat |
 | Pixel diblokir browser | Data Meta kurang | Tracker internal first-party + CAPI (Fase 3) |
 | Kode kustom berisi script rusak atau berbahaya | Halaman brand error, atau script dipakai untuk menyerang dashboard | Kode kustom hanya jalan di halaman publik (tidak di editor/preview), dashboard di host terpisah dengan cookie `__Host-`, perubahan kode kustom dicatat di audit log |
-| Pixel terpasang dua kali (kolom ID + kode kustom) | PageView dan event tercatat ganda | Saat simpan, deteksi `fbq('init'`, `ttq.load`, `gtag('config'` di kode kustom yang ID-nya sama dengan kolom terstruktur, lalu tampilkan peringatan |
+| Base code Meta/TikTok ditempel di kode kustom | PageView tercatat ganda di semua pixel | Pindai saat simpan, tolak base code Meta/TikTok dan tawarkan pindah ke Pixel terstruktur (§4.4b) |
+| Email notifikasi masuk spam | Lead terlambat di-follow up | SPF, DKIM, DMARC untuk `scail.id`, pengirim tetap, isi email sederhana tanpa lampiran |
 | VPS dipakai bersama | Lonjakan traffic iklan membebani app lain | HTML dan gambar disajikan dari cache Cloudflare/R2, endpoint `/_e` ringan dan di-batch |
 | Event table membengkak | DB lambat | Partisi bulanan, rollup, retensi 13 bulan |
 | Cloudflare for SaaS + tunnel belum teruji | Fase 2 tertunda | Spike teknis di awal Fase 2 |
@@ -1062,9 +1091,9 @@ Langkah migrasi Niera:
 | Topik | Keputusan |
 |---|---|
 | Akun brand | Satu akun per brand, dibuat Super Admin. Brand tidak bisa menambah akun |
-| Notifikasi lead | Tidak masuk scope. Form dan lead inbox jadi fitur cadangan |
+| Notifikasi lead | Email via Resend dari `notifikasi@scail.id` (Fase 2). Form dan lead inbox tetap fitur cadangan |
 | Path migrasi | Path lama dipertahankan (`/order-niera`) agar iklan berjalan tidak putus |
-| Pixel | Saat ini hanya Meta. Kolom TikTok Pixel, GA4, Clarity tetap disiapkan, plus kode kustom HTML untuk menempel script apa adanya |
+| Pixel | Saat ini hanya Meta. Meta dan TikTok mendukung banyak Pixel ID per brand. Kode kustom bisa lebih dari satu (tombol +), untuk platform selain Meta/TikTok |
 | SEO | Halaman boleh diindeks secara default, `noindex` opsional per halaman |
 
 ## 15. Pertanyaan terbuka
