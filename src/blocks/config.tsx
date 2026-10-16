@@ -27,6 +27,11 @@ const buttonStyleFields = {
   label: { type: "text" as const, label: "Teks tombol" },
   subLabel: { type: "text" as const, label: "Teks kecil di bawah", placeholder: "mis. Bisa COD & Gratis Ongkir" },
   icon: { type: "select" as const, label: "Ikon", options: ICON_OPTIONS },
+  iconStyle: {
+    type: "radio" as const,
+    label: "Warna logo (untuk ikon Logo …)",
+    options: [opt("auto", "Otomatis"), opt("color", "Warna asli"), opt("white", "Putih")],
+  },
   iconImage: imageField("Ikon gambar sendiri (opsional)"),
   bgColor: colorField("Warna tombol"),
   textColor: colorField("Warna teks"),

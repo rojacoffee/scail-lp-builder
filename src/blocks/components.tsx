@@ -3,7 +3,7 @@
 // pages (src/blocks/render.tsx). Interactivity lives in public/lpb/runtime.js.
 import type { CSSProperties, ReactNode } from "react";
 import { actionAttrs, type ButtonAction } from "./action";
-import { BUTTON_ICONS } from "./icons";
+import { BUTTON_ICONS, brandLogoSrc, type IconStyle } from "./icons";
 import { isImage, safeUrl, srcSet, type ImageValue } from "./media";
 
 export type RenderCtx = {
@@ -100,6 +100,7 @@ export type ButtonStyle = {
   label: string;
   subLabel: string;
   icon: string;
+  iconStyle?: IconStyle;
   iconImage: ImageValue | null;
   bgColor: string;
   textColor: string;
@@ -115,9 +116,11 @@ export type ButtonItem = ButtonStyle & { action: Partial<ButtonAction> };
 
 export function ButtonEl({ b, ctx }: { b: ButtonItem; ctx: RenderCtx }) {
   const attrs = actionAttrs(b.action, b.label, ctx.defaultWa);
-  const icon = isImage(b.iconImage) ? (
+  const logo = brandLogoSrc(b.icon, b.iconStyle, b.bgColor || "#ee4d2d");
+  const iconSrc = isImage(b.iconImage) ? b.iconImage.src : logo;
+  const icon = iconSrc ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img className="lpb-ico" src={b.iconImage.src} alt="" aria-hidden="true" />
+    <img className="lpb-ico" src={iconSrc} alt="" aria-hidden="true" />
   ) : (
     BUTTON_ICONS[b.icon]?.svg ?? null
   );

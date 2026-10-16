@@ -10,6 +10,7 @@ export const shopeeButton: ButtonStyle = {
   label: "Pesan via Shopee",
   subLabel: "Bisa COD & Gratis Ongkir",
   icon: "shopee",
+  iconStyle: "auto",
   iconImage: null,
   bgColor: "#ee4d2d",
   textColor: "#ffffff",

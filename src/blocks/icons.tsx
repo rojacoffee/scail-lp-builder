@@ -1,5 +1,5 @@
-// Generic button icons. Marketplace brand marks are not bundled; these are
-// neutral glyphs (bag, store, chat…) that read correctly at button size.
+// Button icons: official brand logos (files in public/lpb/logo, in brand
+// colour and white) plus neutral glyphs for everything else.
 import type { ReactElement } from "react";
 
 const stroke = {
@@ -12,56 +12,6 @@ const stroke = {
 
 export const BUTTON_ICONS: Record<string, { label: string; svg: ReactElement | null }> = {
   none: { label: "Tanpa ikon", svg: null },
-  shopee: {
-    label: "Shopee (tas belanja)",
-    svg: (
-      <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
-        <path d="M5 8h14l-1 12H6L5 8Z" />
-        <path d="M9 8a3 3 0 0 1 6 0" />
-        <path d="M10 13.5c0 1 1 1.5 2 1.5s2 .5 2 1.5-1 1.5-2 1.5-2-.4-2.2-1" />
-      </svg>
-    ),
-  },
-  tokopedia: {
-    label: "Tokopedia (toko)",
-    svg: (
-      <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
-        <path d="M4 9l1.5-5h13L20 9" />
-        <path d="M4 9h16v11H4z" />
-        <path d="M9 9V7a3 3 0 0 1 6 0v2" />
-        <circle cx="9.5" cy="14" r="1.2" />
-        <circle cx="14.5" cy="14" r="1.2" />
-      </svg>
-    ),
-  },
-  tiktok: {
-    label: "TikTok (nada)",
-    svg: (
-      <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
-        <path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5" />
-        <path d="M14 3c.5 2.5 2.3 4.2 5 4.5" />
-      </svg>
-    ),
-  },
-  whatsapp: {
-    label: "WhatsApp (chat)",
-    svg: (
-      <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
-        <path d="M4 20l1.3-3.9A8 8 0 1 1 8 19l-4 1Z" />
-        <path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-2-2l.8-1-1-2L9 9.5Z" />
-      </svg>
-    ),
-  },
-  instagram: {
-    label: "Instagram",
-    svg: (
-      <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
-        <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
-        <circle cx="12" cy="12" r="4" />
-        <circle cx="17" cy="7" r=".6" fill="currentColor" />
-      </svg>
-    ),
-  },
   cart: {
     label: "Keranjang",
     svg: (
@@ -108,4 +58,46 @@ export const BUTTON_ICONS: Record<string, { label: string; svg: ReactElement | n
   },
 };
 
-export const ICON_OPTIONS = Object.entries(BUTTON_ICONS).map(([value, { label }]) => ({ value, label }));
+export const BRAND_LOGOS: Record<string, { label: string; ext: "svg" | "png" }> = {
+  shopee: { label: "Shopee", ext: "svg" },
+  tokopedia: { label: "Tokopedia", ext: "png" },
+  tiktok: { label: "TikTok / TikTok Shop", ext: "svg" },
+  whatsapp: { label: "WhatsApp", ext: "svg" },
+  instagram: { label: "Instagram", ext: "svg" },
+  facebook: { label: "Facebook", ext: "svg" },
+  youtube: { label: "YouTube", ext: "svg" },
+  telegram: { label: "Telegram", ext: "svg" },
+  line: { label: "LINE", ext: "svg" },
+  x: { label: "X (Twitter)", ext: "svg" },
+  threads: { label: "Threads", ext: "svg" },
+};
+
+export type IconStyle = "auto" | "color" | "white";
+
+/** Relative luminance of a #rgb/#rrggbb colour; light when unknown. */
+function luminance(hex: string): number {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return 1;
+  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const v = parseInt(h.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Logo file for a button; "auto" uses white on dark or saturated buttons. */
+export function brandLogoSrc(icon: string, style: IconStyle | undefined, buttonBg: string): string | null {
+  const logo = BRAND_LOGOS[icon];
+  if (!logo) return null;
+  const variant = style === "color" || style === "white" ? style : luminance(buttonBg) < 0.5 ? "white" : "color";
+  return `/lpb/logo/${icon}-${variant}.${logo.ext}`;
+}
+
+export const ICON_OPTIONS = [
+  { value: "none", label: "Tanpa ikon" },
+  ...Object.entries(BRAND_LOGOS).map(([value, { label }]) => ({ value, label: `Logo ${label}` })),
+  ...Object.entries(BUTTON_ICONS)
+    .filter(([k]) => k !== "none")
+    .map(([value, { label }]) => ({ value, label })),
+];
