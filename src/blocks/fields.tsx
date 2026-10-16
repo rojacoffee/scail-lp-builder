@@ -5,6 +5,7 @@
 // around <Puck>. Fields render in the host document, not the canvas iframe.
 import { AutoField, FieldLabel, type CustomField } from "@puckeditor/core";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   DEFAULT_ACTION,
   META_EVENTS,
@@ -63,40 +64,101 @@ async function uploadFile(brandId: string, file: File): Promise<ImageValue> {
 }
 
 function AssetLibrary({ brandId, onPick, onClose }: { brandId: string; onPick: (v: ImageValue) => void; onClose: () => void }) {
-  const [rows, setRows] = useState<AssetRow[] | null>(null);
+  const [rows, setRows] = useState<AssetRow[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
+  const [q, setQ] = useState("");
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const load = useCallback(
+    async (query: string, after: string | null) => {
+      setLoading(true);
+      setError("");
+      try {
+        const params = new URLSearchParams({ ...(query ? { q: query } : {}), ...(after ? { cursor: after } : {}) });
+        const j = await (await fetch(`/api/brands/${brandId}/assets?${params}`)).json();
+        setRows((prev) => (after ? [...prev, ...(j.assets ?? [])] : (j.assets ?? [])));
+        setCursor(j.nextCursor ?? null);
+        setTotal(j.total ?? null);
+      } catch {
+        setError("Gagal memuat library");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [brandId],
+  );
+
+  // Debounced search; also the first load.
   useEffect(() => {
-    fetch(`/api/brands/${brandId}/assets`)
-      .then((r) => r.json())
-      .then((j) => setRows(j.assets ?? []))
-      .catch(() => setError("Gagal memuat library"));
-  }, [brandId]);
+    const t = setTimeout(() => void load(q.trim(), null), q ? 300 : 0);
+    return () => clearTimeout(t);
+  }, [q, load]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   return (
-    <div style={S.box}>
-      <div style={{ ...S.row, justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-        <strong style={{ font: "600 12px system-ui" }}>Library gambar</strong>
-        <button type="button" style={S.btn} onClick={onClose}>
-          Tutup
-        </button>
-      </div>
-      {error ? <p style={S.error}>{error}</p> : null}
-      {rows === null ? <p style={S.hint}>Memuat…</p> : null}
-      {rows?.length === 0 ? <p style={S.hint}>Belum ada gambar di brand ini.</p> : null}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, maxHeight: 260, overflowY: "auto" }}>
-        {rows?.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            title={a.originalName}
-            onClick={() =>
-              onPick({ assetId: a.id, src: a.src, variants: a.variants, width: a.width, height: a.height })
-            }
-            style={{ padding: 0, border: "1px solid #e5e7eb", borderRadius: 6, background: "#fff", cursor: "pointer", aspectRatio: "1", overflow: "hidden" }}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={a.variants["480"] || a.src} alt={a.originalName} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Library gambar"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(11,37,64,.45)", display: "grid", placeItems: "center", padding: 16 }}
+    >
+      <div style={{ background: "#fff", borderRadius: 12, width: "min(1040px, 100%)", maxHeight: "88vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 60px rgba(0,0,0,.25)" }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", padding: 14, borderBottom: "1px solid #e5e7eb" }}>
+          <strong style={{ font: "600 14px system-ui", flex: "none" }}>Library gambar</strong>
+          <span style={{ font: "12px system-ui", color: "#6b7280", flex: "none" }}>{total != null ? `${total.toLocaleString("id-ID")} gambar` : ""}</span>
+          <input
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Cari nama file…"
+            aria-label="Cari gambar"
+            style={{ flex: 1, minWidth: 0, padding: "8px 10px", border: "1px solid #cfd4da", borderRadius: 6, font: "13px system-ui" }}
+          />
+          <button type="button" style={S.btn} onClick={onClose}>
+            Tutup
           </button>
-        ))}
+        </div>
+        <div style={{ overflowY: "auto", padding: 14 }}>
+          {error ? <p style={S.error}>{error}</p> : null}
+          {!loading && rows.length === 0 ? <p style={S.hint}>{q ? "Tidak ada gambar yang cocok." : "Belum ada gambar di brand ini."}</p> : null}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 }}>
+            {rows.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                title={a.originalName}
+                onClick={() => onPick({ assetId: a.id, src: a.src, variants: a.variants, width: a.width, height: a.height })}
+                style={{ padding: 0, border: "1px solid #e5e7eb", borderRadius: 8, background: "#fff", cursor: "pointer", textAlign: "left", overflow: "hidden" }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={a.variants["480"] || a.src} alt="" loading="lazy" style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block", background: "#f1f3f5" }} />
+                <span style={{ display: "block", padding: "6px 8px", font: "11px/1.3 system-ui", color: "#374151", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {a.originalName}
+                </span>
+                <span style={{ display: "block", padding: "0 8px 6px", font: "10px system-ui", color: "#9aa5b1" }}>
+                  {a.width}×{a.height}
+                </span>
+              </button>
+            ))}
+          </div>
+          {cursor ? (
+            <div style={{ textAlign: "center", marginTop: 14 }}>
+              <button type="button" style={S.btn} disabled={loading} onClick={() => void load(q.trim(), cursor)}>
+                {loading ? "Memuat…" : "Muat lagi"}
+              </button>
+            </div>
+          ) : loading && rows.length === 0 ? (
+            <p style={S.hint}>Memuat…</p>
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -155,16 +217,20 @@ function ImagePicker({ value, onChange, label }: { value: ImageValue | null; onC
         />
         <p style={S.hint}>JPG/PNG/WebP, maks 15 MB. Otomatis dikompres ke WebP.</p>
         {error ? <p style={S.error}>{error}</p> : null}
-        {libraryOpen ? (
-          <AssetLibrary
-            brandId={brandId}
-            onClose={() => setLibraryOpen(false)}
-            onPick={(v) => {
-              onChange(v);
-              setLibraryOpen(false);
-            }}
-          />
-        ) : null}
+        {libraryOpen
+          ? createPortal(
+              // Portal: the Puck sidebar would otherwise clip a fixed overlay.
+              <AssetLibrary
+                brandId={brandId}
+                onClose={() => setLibraryOpen(false)}
+                onPick={(v) => {
+                  onChange(v);
+                  setLibraryOpen(false);
+                }}
+              />,
+              document.body,
+            )
+          : null}
       </div>
     </FieldLabel>
   );
@@ -247,8 +313,12 @@ function ActionEditor({ value, onChange, label }: { value: Partial<ButtonAction>
             <AutoField field={{ type: "text", placeholder: "https://shopee.co.id/…" }} value={a.url} onChange={(v) => set("url", v)} />
             <label style={{ ...S.row, alignItems: "center", font: "12px system-ui" }}>
               <input type="checkbox" checked={a.openInApp} onChange={(e) => set("openInApp", e.target.checked)} />
-              Buka di app marketplace (Shopee)
+              Buka di app marketplace
             </label>
+            <p style={S.hint}>
+              Shopee otomatis diubah ke link app. Untuk Tokopedia dan TikTok Shop, pakai link dari tombol &quot;Bagikan&quot; di aplikasinya (tokopedia.link /
+              vt.tiktok.com), link itu sudah membuka app.
+            </p>
             <label style={{ ...S.row, alignItems: "center", font: "12px system-ui" }}>
               <input type="checkbox" checked={a.forwardUtm} onChange={(e) => set("forwardUtm", e.target.checked)} />
               Teruskan UTM &amp; fbclid ke link

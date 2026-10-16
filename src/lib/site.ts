@@ -62,6 +62,14 @@ const RUNTIME_SRC = (() => {
   }
 })();
 
+/** Smallest variant is plenty for a tab icon; also used as the home-screen icon. */
+function faviconTags(root: RootProps): string {
+  if (!isImage(root.favicon)) return "";
+  const variants = Object.entries(root.favicon.variants ?? {}).sort((a, b) => Number(a[0]) - Number(b[0]));
+  const href = variants[0]?.[1] ?? root.favicon.src;
+  return `<link rel="icon" href="${escapeHtml(href)}"><link rel="apple-touch-icon" href="${escapeHtml(href)}">`;
+}
+
 function absolute(url: string, origin: string): string {
   return /^https?:\/\//.test(url) ? url : `${origin}${url}`;
 }
@@ -160,6 +168,7 @@ async function buildPage(
     `<meta property="og:title" content="${escapeHtml(title)}">`,
     root.description ? `<meta property="og:description" content="${escapeHtml(root.description)}">` : "",
     og ? `<meta property="og:image" content="${escapeHtml(og)}">` : "",
+    faviconTags(root),
     `<meta name="twitter:card" content="${og ? "summary_large_image" : "summary"}">`,
     font ? `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${font}">` : "",
     `<style>${BASE_CSS}</style>`,

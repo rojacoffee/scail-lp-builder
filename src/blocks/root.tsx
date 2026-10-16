@@ -22,6 +22,7 @@ export type RootProps = {
   title: string;
   description: string;
   ogImage: ImageValue | null;
+  favicon: ImageValue | null;
   font: string;
   textColor: string;
   pageBg: string;
@@ -34,6 +35,7 @@ export const DEFAULT_ROOT: RootProps = {
   title: "",
   description: "",
   ogImage: null,
+  favicon: null,
   font: "system",
   textColor: "#111111",
   pageBg: "#ffffff",

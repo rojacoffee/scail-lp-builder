@@ -18,18 +18,32 @@ function toImageValue(asset: { id: string; variants: unknown; width: number | nu
   return { assetId: asset.id, src: variants[String(largest)] ?? "", variants, width: asset.width, height: asset.height };
 }
 
-export async function GET(_req: Request, ctx: RouteContext<"/api/brands/[brandId]/assets">) {
+const PAGE_SIZE = 60;
+
+/** Newest first, filename search, cursor pagination (60 per page). */
+export async function GET(req: Request, ctx: RouteContext<"/api/brands/[brandId]/assets">) {
   const { brandId } = await ctx.params;
   const user = await getUserForBrand(brandId);
   if (!user) return NextResponse.json({ error: "Tidak diizinkan" }, { status: 403 });
 
-  const assets = await prisma.asset.findMany({
-    where: { brandId, status: "READY", kind: "IMAGE" },
-    orderBy: { createdAt: "desc" },
-    take: 200,
-  });
+  const url = new URL(req.url);
+  const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
+  const cursor = url.searchParams.get("cursor");
+  const where = { brandId, status: "READY" as const, kind: "IMAGE" as const, ...(q ? { originalName: { contains: q, mode: "insensitive" as const } } : {}) };
+  const [assets, total] = await Promise.all([
+    prisma.asset.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: PAGE_SIZE + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    }),
+    prisma.asset.count({ where }),
+  ]);
+  const page = assets.slice(0, PAGE_SIZE);
   return NextResponse.json({
-    assets: assets.map((a) => ({ ...toImageValue(a), id: a.id, originalName: a.originalName })),
+    assets: page.map((a) => ({ ...toImageValue(a), id: a.id, originalName: a.originalName, createdAt: a.createdAt })),
+    nextCursor: assets.length > PAGE_SIZE ? page[page.length - 1].id : null,
+    total,
   });
 }
 

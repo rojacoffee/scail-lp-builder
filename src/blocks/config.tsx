@@ -61,6 +61,7 @@ export const puckConfig: Config = {
       title: { type: "text", label: "Judul halaman (SEO & tab browser)" },
       description: { type: "textarea", label: "Deskripsi (SEO & preview share)" },
       ogImage: imageField("Gambar preview share (OG)"),
+      favicon: imageField("Favicon (ikon tab browser, persegi)"),
       font: { type: "select", label: "Font", options: Object.entries(FONTS).map(([v, f]) => opt(v, f.label)) },
       textColor: colorField("Warna teks"),
       pageBg: colorField("Warna latar halaman"),
