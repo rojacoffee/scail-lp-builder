@@ -1,5 +1,6 @@
 import "server-only";
-import { resolveNs } from "node:dns/promises";
+import { resolveNs, resolveTxt } from "node:dns/promises";
+import { randomBytes } from "node:crypto";
 import { parse } from "tldts";
 import { prisma } from "@/lib/prisma";
 import { cf, cloudflareConfigured } from "@/lib/cloudflare";
@@ -284,8 +285,16 @@ type CfCustomHostname = {
 
 export type DnsInstruction = { type: string; name: string; value: string; note: string };
 
-function instructionsFor(hostname: string, h: CfCustomHostname | null): DnsInstruction[] {
-  const out: DnsInstruction[] = [{ type: "CNAME", name: hostname, value: SAAS_TARGET, note: "Wajib" }];
+const verifyName = (hostname: string) => `_scail-lp.${hostname}`;
+const verifyValue = (token: string) => `scail-lp-verify=${token}`;
+
+function instructionsFor(hostname: string, token: string, h: CfCustomHostname | null): DnsInstruction[] {
+  const out: DnsInstruction[] = [
+    { type: "CNAME", name: hostname, value: SAAS_TARGET, note: "Wajib" },
+    // Our own proof of control, unique per registration, so a CNAME left behind
+    // by a previous owner is not enough for someone else to claim the hostname.
+    { type: "TXT", name: verifyName(hostname), value: verifyValue(token), note: "Wajib, bukti kepemilikan" },
+  ];
   // Only shown while Cloudflare cannot see the CNAME yet; the CNAME alone usually verifies both.
   if (h && h.status !== "active" && h.ownership_verification?.name && h.ownership_verification.value) {
     out.push({ type: "TXT", name: h.ownership_verification.name, value: h.ownership_verification.value, note: "Opsional, mempercepat verifikasi" });
@@ -318,6 +327,7 @@ export async function addSaasDomain(brandId: string, input: string, homePageId: 
     if (/SSL for SaaS|not been granted/i.test(msg)) return { error: "Mode CNAME belum aktif di Cloudflare Scail. Minta admin mengaktifkan Custom Hostnames." };
     return { error: `Cloudflare menolak domain: ${msg || "alasan tidak diketahui"}` };
   }
+  const verifyToken = randomBytes(16).toString("hex");
   const domain = await prisma.domain.create({
     data: {
       brandId,
@@ -327,7 +337,8 @@ export async function addSaasDomain(brandId: string, input: string, homePageId: 
       cfHostnameId: r.result.id,
       status: "PENDING_DNS",
       homePageId,
-      dnsInstructions: instructionsFor(n.hostname, r.result),
+      verifyToken,
+      dnsInstructions: instructionsFor(n.hostname, verifyToken, r.result),
     },
   });
   await syncSaasCacheRule();
@@ -343,13 +354,25 @@ export async function checkSaasDomain(domainId: string) {
     return { error: "Tidak bisa membaca status dari Cloudflare." };
   }
   const h = r.result;
-  const active = h.status === "active" && h.ssl?.status === "active";
+  let txtOk = false;
+  try {
+    const records = (await resolveTxt(verifyName(domain.hostname))).map((parts) => parts.join(""));
+    txtOk = !!domain.verifyToken && records.includes(verifyValue(domain.verifyToken));
+  } catch {
+    txtOk = false;
+  }
+  const cfActive = h.status === "active" && h.ssl?.status === "active";
+  const active = cfActive && txtOk;
+  const problems = [
+    ...(h.verification_errors ?? []),
+    ...(cfActive && !txtOk ? [`Record TXT ${verifyName(domain.hostname)} belum terbaca.`] : []),
+  ];
   const updated = await prisma.domain.update({
     where: { id: domainId },
     data: {
       lastCheckedAt: new Date(),
-      dnsInstructions: instructionsFor(domain.hostname, h),
-      lastError: h.verification_errors?.length ? h.verification_errors.join("; ").slice(0, 300) : null,
+      dnsInstructions: instructionsFor(domain.hostname, domain.verifyToken ?? "", h),
+      lastError: problems.length ? problems.join("; ").slice(0, 300) : null,
       ...(active && domain.status !== "ACTIVE" ? { status: "ACTIVE", activatedAt: new Date() } : {}),
     },
   });

@@ -134,6 +134,7 @@ model Brand {
   auditLogs   AuditLog[]
   domains     Domain[]
   zones       ZoneOwner[]
+  notifyRecipients NotifyRecipient[]
 }
 
 model Membership {
@@ -333,6 +334,8 @@ model Domain {
   cfHostnameId  String?
   /// DNS records the brand must add for kind SAAS (CNAME + any TXT checks).
   dnsInstructions Json       @default("[]")
+  /// Random per-registration token; kind SAAS must publish it as TXT before activation.
+  verifyToken   String?
   cfZoneId      String?
   status        DomainStatus @default(AWAITING_REVIEW)
   nameServers   String[]     @default([])
@@ -361,4 +364,18 @@ model ZoneOwner {
   createdAt DateTime @default(now())
 
   brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+}
+
+/// Lead notification recipient. Only confirmed addresses receive lead emails.
+model NotifyRecipient {
+  id          String    @id @default(cuid())
+  brandId     String
+  email       String
+  tokenHash   String    @unique
+  confirmedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, email])
 }

@@ -5,7 +5,10 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getUserForBrand } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
+import { createHash, randomBytes } from "node:crypto";
 import { LEAD_STATUSES } from "@/lib/lead-status";
+import { rateLimit } from "@/lib/rate-limit";
+import { sendRecipientConfirmation } from "@/lib/email";
 
 async function leadForUser(leadId: string) {
   const lead = await prisma.lead.findUnique({ where: { id: leadId }, include: { brand: true } });
@@ -53,7 +56,10 @@ export async function bulkSetLeadStatusAction(brandId: string, leadIds: string[]
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
 
-/** Who gets an email when a lead comes in (PRD FR-14b). Max 5 addresses. */
+/**
+ * Who gets an email when a lead comes in (PRD FR-14b). Max 5 addresses; each
+ * new address must confirm by email before it receives anything.
+ */
 export async function saveLeadNotifyAction(brandId: string, raw: string): Promise<{ error?: string; ok?: string }> {
   const user = await getUserForBrand(brandId);
   if (!user) return { error: "Tidak diizinkan." };
@@ -61,9 +67,22 @@ export async function saveLeadNotifyAction(brandId: string, raw: string): Promis
   const bad = emails.filter((e) => !EMAIL_RE.test(e));
   if (bad.length) return { error: `Email tidak valid: ${bad.join(", ")}` };
   if (emails.length > 5) return { error: "Maksimal 5 email penerima." };
-  await prisma.trackingConfig.upsert({ where: { brandId }, create: { brandId, leadNotifyEmails: emails }, update: { leadNotifyEmails: emails } });
-  await writeAuditLog({ userId: user.id, brandId, action: "lead.notify_emails", meta: { count: emails.length } });
+
   const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId } });
+  const existing = await prisma.notifyRecipient.findMany({ where: { brandId } });
+  await prisma.notifyRecipient.deleteMany({ where: { brandId, email: { notIn: emails } } });
+  const fresh = emails.filter((e) => !existing.some((x) => x.email === e));
+  if (fresh.length && !rateLimit(`notify-confirm:${brandId}`, 10, 60 * 60_000).ok) return { error: "Terlalu banyak email konfirmasi. Coba lagi nanti." };
+
+  let failed = 0;
+  for (const email of fresh) {
+    const token = randomBytes(24).toString("base64url");
+    await prisma.notifyRecipient.create({ data: { brandId, email, tokenHash: createHash("sha256").update(token).digest("hex") } });
+    if (!(await sendRecipientConfirmation(email, brand.name, token)).ok) failed++;
+  }
+  await writeAuditLog({ userId: user.id, brandId, action: "lead.notify_emails", meta: { count: emails.length, added: fresh.length } });
   revalidatePath(`/app/b/${brand.slug}/leads`);
-  return { ok: emails.length ? `Notifikasi dikirim ke ${emails.length} email.` : "Notifikasi email dimatikan." };
+  if (failed) return { error: `${failed} email konfirmasi gagal terkirim. Coba simpan ulang.` };
+  if (!emails.length) return { ok: "Notifikasi email dimatikan." };
+  return { ok: fresh.length ? `Email konfirmasi dikirim ke ${fresh.length} alamat baru. Notifikasi aktif setelah dikonfirmasi.` : "Tersimpan." };
 }

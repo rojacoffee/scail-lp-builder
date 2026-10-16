@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { escapeHtml } from "@/lib/html";
+import { rateLimit } from "@/lib/rate-limit";
 
 // Transactional email through Resend (sending-only key, domain scail.id).
 
@@ -31,10 +32,15 @@ export function notifyNewLead(leadId: string): void {
   void (async () => {
     const lead = await prisma.lead.findUnique({
       where: { id: leadId },
-      include: { brand: { include: { tracking: true } }, page: { select: { title: true, slug: true } } },
+      include: { brand: { include: { notifyRecipients: { where: { confirmedAt: { not: null } } } } }, page: { select: { title: true, slug: true } } },
     });
-    const to = lead?.brand.tracking?.leadNotifyEmails ?? [];
+    const to = lead?.brand.notifyRecipients.map((r) => r.email) ?? [];
     if (!lead || to.length === 0 || lead.status === "SPAM") return;
+    // A flood of form posts must not turn into a flood of mail from scail.id.
+    if (!rateLimit(`lead-mail:${lead.brandId}`, 60, 60 * 60_000).ok) {
+      console.warn("lead email skipped: hourly cap reached", lead.brandId);
+      return;
+    }
 
     const f = lead.fields as { values?: Record<string, string>; labels?: Record<string, string> };
     const a = lead.attribution as Record<string, string>;
@@ -66,9 +72,21 @@ ${wa ? `<a href="${escapeHtml(wa)}" style="display:inline-block;background:#25d3
 
     for (const delay of RETRY_DELAYS_MS) {
       if (delay) await new Promise((r) => setTimeout(r, delay));
-      const res = await sendEmail({ to, subject: `Lead baru ${lead.brand.name}: ${who}`, html, text, replyTo: lead.email ?? undefined });
+      // Subject and headers hold no visitor-supplied text; the body escapes it.
+      const res = await sendEmail({ to, subject: `Lead baru untuk ${lead.brand.name}`, html, text });
       if (res.ok) return;
       console.error("lead email failed", leadId, res.error);
     }
   })().catch((e) => console.error("lead email crashed", leadId, e));
+}
+
+/** Ask a new recipient to confirm before they get lead emails. */
+export async function sendRecipientConfirmation(email: string, brandName: string, token: string): Promise<{ ok: boolean; error?: string }> {
+  const link = `https://${process.env.APP_HOST || "lp.scail.id"}/notify/confirm?t=${encodeURIComponent(token)}`;
+  return sendEmail({
+    to: [email],
+    subject: "Konfirmasi notifikasi lead Scail LP Builder",
+    html: `<!doctype html><html><body style="font-family:system-ui,sans-serif;color:#1f2933;background:#f4f6f8;margin:0"><div style="max-width:480px;margin:0 auto;padding:24px 16px"><div style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:20px"><p style="margin:0 0 12px">Alamat ini didaftarkan untuk menerima notifikasi lead dari landing page <strong>${escapeHtml(brandName)}</strong>.</p><p style="margin:0 0 16px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#0b2540;color:#fff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:8px">Ya, kirim notifikasi ke email ini</a></p><p style="margin:0;font-size:13px;color:#6b7280">Kalau kamu tidak merasa mendaftar, abaikan email ini. Tanpa konfirmasi, tidak ada email lain yang dikirim.</p></div></div></body></html>`,
+    text: `Alamat ini didaftarkan untuk menerima notifikasi lead dari ${brandName}.\nKonfirmasi: ${link}\nAbaikan kalau kamu tidak merasa mendaftar.`,
+  });
 }

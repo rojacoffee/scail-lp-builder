@@ -83,32 +83,43 @@ export function LeadList({ brandId, base, leads }: { brandId: string; base: stri
   );
 }
 
-export function LeadNotifyForm({ brandId, initial }: { brandId: string; initial: string[] }) {
-  const [value, setValue] = useState(initial.join(", "));
+export function LeadNotifyForm({ brandId, recipients }: { brandId: string; recipients: { email: string; confirmed: boolean }[] }) {
+  const [value, setValue] = useState(recipients.map((r) => r.email).join(", "));
   const [pending, start] = useTransition();
   return (
-    <form
-      className="flex flex-col gap-2 sm:flex-row sm:items-center"
-      onSubmit={(e) => {
-        e.preventDefault();
-        start(async () => {
-          const res = await saveLeadNotifyAction(brandId, value);
-          if (res.error) toast.error(res.error);
-          else if (res.ok) toast.success(res.ok);
-        });
-      }}
-    >
-      <label htmlFor="notify" className="shrink-0 text-sm text-muted-foreground">Email notifikasi lead baru</label>
-      <input
-        id="notify"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder="owner@brand.com, admin@brand.com"
-        className="h-9 min-w-0 flex-1 rounded-md border bg-card px-3 text-sm"
-      />
-      <Button type="submit" size="sm" variant="outline" className="h-9" disabled={pending}>
-        Simpan
-      </Button>
-    </form>
+    <div className="space-y-2">
+      <form
+        className="flex flex-col gap-2 sm:flex-row sm:items-center"
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            const res = await saveLeadNotifyAction(brandId, value);
+            if (res.error) toast.error(res.error);
+            else if (res.ok) toast.success(res.ok);
+          });
+        }}
+      >
+        <label htmlFor="notify" className="shrink-0 text-sm text-muted-foreground">Email notifikasi lead baru</label>
+        <input
+          id="notify"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="owner@brand.com, admin@brand.com"
+          className="h-9 min-w-0 flex-1 rounded-md border bg-card px-3 text-sm"
+        />
+        <Button type="submit" size="sm" variant="outline" className="h-9" disabled={pending}>
+          Simpan
+        </Button>
+      </form>
+      {recipients.length ? (
+        <div className="flex flex-wrap gap-2 text-xs">
+          {recipients.map((r) => (
+            <span key={r.email} className={`rounded-full border px-2 py-0.5 ${r.confirmed ? "border-success/40 text-ink" : "text-muted-foreground"}`}>
+              {r.email} · {r.confirmed ? "aktif" : "menunggu konfirmasi di email"}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

@@ -19,7 +19,7 @@ export default async function LeadsPage({ params, searchParams }: PageProps<"/ap
   const pageNo = Math.max(1, Number(sp.hal) || 1);
   const where = leadWhere(brand.id, f);
 
-  const tracking = await prisma.trackingConfig.findUnique({ where: { brandId: brand.id }, select: { leadNotifyEmails: true } });
+  const recipients = await prisma.notifyRecipient.findMany({ where: { brandId: brand.id }, orderBy: { createdAt: "asc" }, select: { email: true, confirmedAt: true } });
   const [leads, total, counts, pages] = await Promise.all([
     prisma.lead.findMany({ where, orderBy: { createdAt: "desc" }, skip: (pageNo - 1) * PAGE_SIZE, take: PAGE_SIZE, include: { page: { select: { title: true } } } }),
     prisma.lead.count({ where }),
@@ -55,7 +55,7 @@ export default async function LeadsPage({ params, searchParams }: PageProps<"/ap
       </div>
 
       <div className="rounded-xl border bg-card p-3">
-        <LeadNotifyForm brandId={brand.id} initial={tracking?.leadNotifyEmails ?? []} />
+        <LeadNotifyForm brandId={brand.id} recipients={recipients.map((r) => ({ email: r.email, confirmed: !!r.confirmedAt }))} />
       </div>
 
       <form method="get" className="grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-[1fr_200px_150px_150px_auto]">
