@@ -14,6 +14,7 @@ export function BrandTabs({ slug }: { slug: string }) {
     { href: `${base}/leads`, label: "Lead", match: (p: string) => p.startsWith(`${base}/leads`) },
     { href: `${base}/tracking`, label: "Pixel & kode", match: (p: string) => p.startsWith(`${base}/tracking`) },
     { href: `${base}/domains`, label: "Domain", match: (p: string) => p.startsWith(`${base}/domains`) },
+    { href: `${base}/settings`, label: "Pengaturan", match: (p: string) => p.startsWith(`${base}/settings`) },
   ];
   return (
     <nav className="-mb-px mt-4 flex gap-5 overflow-x-auto">

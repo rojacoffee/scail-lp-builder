@@ -4,7 +4,7 @@ import "@puckeditor/core/puck.css";
 import { Puck, useGetPuck, type Data } from "@puckeditor/core";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, CircleAlert, ExternalLink, Globe, Loader2 } from "lucide-react";
+import { ArrowLeft, Check, CircleAlert, ExternalLink, Globe, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { puckConfig, puckDictionary } from "@/blocks/config";
 import { EditorContext } from "@/blocks/fields";
@@ -21,6 +21,16 @@ const VIEWPORTS = [
 ];
 
 const AUTOSAVE_MS = 2000;
+
+/** Saves the draft now without publishing; the live page does not change. */
+function SaveDraftButton({ busy, onSave }: { busy: boolean; onSave: (data: Data) => void }) {
+  const getPuck = useGetPuck();
+  return (
+    <Button size="sm" variant="outline" disabled={busy} onClick={() => onSave(getPuck().appState.data as Data)}>
+      <Save className="size-4" /> Simpan draft
+    </Button>
+  );
+}
 
 /** Puck 0.23 renders its header publish action as a <span>; use a real button so it is keyboard reachable. */
 function PublishButton({ busy, onPublish }: { busy: boolean; onPublish: (data: Data) => void }) {
@@ -109,6 +119,16 @@ export function Editor({
     return () => removeEventListener("beforeunload", handler);
   }, []);
 
+  const saveDraft = useCallback(
+    async (data: Data) => {
+      if (saveState === "conflict") return toast.error("Muat ulang editor dulu sebelum menyimpan.");
+      if (timer.current) clearTimeout(timer.current);
+      latest.current = data;
+      if (await save()) toast.success(liveVersion ? `Draft tersimpan. Halaman live masih versi v${liveVersion} sampai kamu Publish.` : "Draft tersimpan. Halaman belum live sampai kamu Publish.");
+    },
+    [save, saveState, liveVersion],
+  );
+
   const publish = useCallback(
     async (data: Data) => {
       if (saveState === "conflict") return toast.error("Muat ulang editor dulu sebelum publish.");
@@ -134,7 +154,7 @@ export function Editor({
   );
 
   const status = {
-    saved: { icon: <Check className="size-3.5" />, text: "Tersimpan", cls: "text-muted-foreground" },
+    saved: { icon: <Check className="size-3.5" />, text: "Draft tersimpan", cls: "text-muted-foreground" },
     dirty: { icon: <span className="size-1.5 rounded-full bg-warning" />, text: "Belum tersimpan", cls: "text-muted-foreground" },
     saving: { icon: <Loader2 className="size-3.5 animate-spin" />, text: "Menyimpan…", cls: "text-muted-foreground" },
     error: { icon: <CircleAlert className="size-3.5" />, text: "Gagal menyimpan, coba lagi", cls: "text-destructive" },
@@ -178,6 +198,7 @@ export function Editor({
                     Live v{liveVersion} <ExternalLink className="size-3" />
                   </a>
                 ) : null}
+                <SaveDraftButton busy={publishing || saveState === "saving"} onSave={saveDraft} />
                 <PublishButton busy={publishing} onPublish={publish} />
               </div>
             ),
