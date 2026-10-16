@@ -14,6 +14,11 @@ describe("login throttle", () => {
     for (let i = 0; i < 30; i++) if (attempt(`10.0.${i}.1`, "target")) allowed++;
     expect(allowed).toBe(10);
   });
+  it("caps trusted devices too, on their own looser budget", () => {
+    let allowed = 0;
+    for (let i = 0; i < 40; i++) if (loginRateLimit(`10.3.${i}.1`, "trustcap", true).ok) allowed++;
+    expect(allowed).toBe(30);
+  });
   it("lets a trusted device through while the account is under attack", () => {
     for (let i = 0; i < 30; i++) attempt(`10.1.${i}.1`, "owner");
     expect(attempt("10.1.99.1", "owner")).toBe(false);

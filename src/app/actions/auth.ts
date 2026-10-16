@@ -33,14 +33,14 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   const { username, password, next } = parsed.data;
 
   const ip = clientIp(await headers());
+  const user = await prisma.user.findUnique({ where: { username } });
   // A browser that signed in to this account before carries a signed device cookie.
-  const rl = loginRateLimit(ip, username, await isTrustedDevice(username));
+  const rl = loginRateLimit(ip, username, await isTrustedDevice(user));
   if (!rl.ok) {
     await writeAuditLog({ action: "login.rate_limited", targetType: "user", targetId: username, meta: { ip } });
     return { error: `Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil(rl.retryAfterMs / 60_000)} menit.` };
   }
 
-  const user = await prisma.user.findUnique({ where: { username } });
   const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !valid || !user.active) {
     // The attempt stays counted: it was reserved by loginRateLimit.
@@ -49,7 +49,7 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   }
 
   loginSucceeded(rl, ip, username);
-  await markTrustedDevice(username, await isHttps());
+  await markTrustedDevice(user, await isHttps());
   await createSession(user.id);
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await writeAuditLog({ userId: user.id, action: "login", targetType: "user", targetId: user.id, meta: { ip } });
