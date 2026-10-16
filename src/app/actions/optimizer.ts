@@ -10,7 +10,7 @@ import { readAnalyticsFilters, wibDate } from "@/lib/analytics/queries";
 import { buildOptimizerContext } from "@/lib/ai/context";
 import { runOptimizer, type OptimizerResult } from "@/lib/ai/optimizer";
 import { applyOps } from "@/lib/ai/apply";
-import { slugify } from "@/lib/pages";
+import { freeSlug } from "@/lib/pages";
 import type { PageData } from "@/blocks/render";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -91,8 +91,8 @@ export async function applySuggestionsAction(reviewId: string, suggestionIds: st
     if (typeof obj.type === "string" && obj.props && typeof obj.props === "object") (obj.props as Record<string, unknown>).id = `${obj.type}-${crypto.randomUUID()}`;
     return obj;
   };
-  let slug = slugify(`${page.slug}-ai`);
-  for (let i = 2; await prisma.page.findUnique({ where: { brandId_slug: { brandId: page.brandId, slug } } }); i++) slug = slugify(`${page.slug}-ai-${i}`);
+  const slug = await freeSlug(page.brandId, page.slug, "ai");
+  if (!slug) return { error: "Tidak bisa membuat link untuk varian. Hapus beberapa varian lama dulu." };
   const copy = await prisma.page.create({
     data: { brandId: page.brandId, title: `${page.title} (varian AI)`, slug, draftData: reId(report.data) as Prisma.InputJsonValue, updatedById: user.id },
   });

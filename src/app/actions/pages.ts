@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getUserForBrand } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
-import { slugify, validatePageSlug } from "@/lib/pages";
+import { freeSlug, slugify, validatePageSlug } from "@/lib/pages";
 import { invalidateBrandCache } from "@/lib/site";
 import { EMPTY_PAGE } from "@/lib/page-data";
 import { normalizeWaNumber } from "@/blocks/action";
@@ -165,10 +165,8 @@ export async function archivePageAction(pageId: string): Promise<void> {
 export async function duplicatePageAction(pageId: string): Promise<void> {
   const r = await pageForUser(pageId);
   if (!r) return;
-  let slug = `${r.page.slug}-salinan`.slice(0, 80);
-  for (let i = 2; await prisma.page.findUnique({ where: { brandId_slug: { brandId: r.page.brandId, slug } } }); i++) {
-    slug = `${r.page.slug}-salinan-${i}`.slice(0, 80);
-  }
+  const slug = await freeSlug(r.page.brandId, r.page.slug, "salinan");
+  if (!slug) return;
   const copy = await prisma.page.create({
     data: {
       brandId: r.page.brandId,

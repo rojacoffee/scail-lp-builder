@@ -15,6 +15,20 @@ export function validatePageSlug(slug: string): string | null {
   return null;
 }
 
+/**
+ * A free slug in the brand based on `base` plus a suffix. The base is shortened
+ * first so the suffix always fits; gives up after 50 tries.
+ */
+export async function freeSlug(brandId: string, base: string, suffix: string): Promise<string | null> {
+  const stem = base.slice(0, 60).replace(/-+$/, "");
+  for (let i = 1; i <= 50; i++) {
+    const slug = `${stem}-${suffix}${i > 1 ? `-${i}` : ""}`;
+    if (validatePageSlug(slug)) return null;
+    if (!(await prisma.page.findUnique({ where: { brandId_slug: { brandId, slug } } }))) return slug;
+  }
+  return null;
+}
+
 export function slugify(input: string): string {
   return input
     .toLowerCase()
