@@ -7,7 +7,7 @@ import type { PageData } from "@/blocks/render";
 import type { Prisma } from "@/generated/prisma/client";
 
 export const PAGE_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
-const RESERVED_PAGE_SLUGS = new Set(["api", "app", "login", "lpb", "lpb-media", "lpb-lead", "site-render", "robots-txt", "sitemap-xml", "_next"]);
+const RESERVED_PAGE_SLUGS = new Set(["api", "app", "login", "lpb", "lpb-media", "lpb-lead", "lpb-e", "site-render", "robots-txt", "sitemap-xml", "_next"]);
 
 export function validatePageSlug(slug: string): string | null {
   if (!PAGE_SLUG_RE.test(slug)) return "Slug hanya huruf kecil, angka, dan minus (maks 80).";

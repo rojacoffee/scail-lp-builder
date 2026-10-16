@@ -17,12 +17,17 @@ export function renderBlocks(blocks: BlockData[] | undefined, ctx: RenderCtx): R
     if (!render) return null;
     const slotProp = SLOT_PROPS[block.type];
     const children = slotProp ? renderBlocks(block.props[slotProp] as BlockData[] | undefined, ctx) : undefined;
-    return <BlockShell key={block.props.id ?? i}>{render(block.props, ctx, children)}</BlockShell>;
+    return (
+      <BlockShell key={block.props.id ?? i} id={block.props.id}>
+        {render(block.props, ctx, children)}
+      </BlockShell>
+    );
   });
 }
 
-function BlockShell({ children }: { children: ReactNode }) {
-  return <>{children}</>;
+/** data-b carries the block id for the analytics tracker (clicks, section views). */
+function BlockShell({ id, children }: { id?: string; children: ReactNode }) {
+  return <div data-b={id || undefined}>{children}</div>;
 }
 
 /** Walk every block (including slot children). */

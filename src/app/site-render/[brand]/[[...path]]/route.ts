@@ -1,5 +1,6 @@
 import { renderPublishedPage } from "@/lib/site";
 import { readSubmission, submitLead } from "@/lib/leads";
+import { ingestBatch } from "@/lib/analytics/ingest";
 import { clientIp } from "@/lib/request-ip";
 import { escapeHtml } from "@/lib/html";
 
@@ -26,7 +27,21 @@ export async function GET(_req: Request, ctx: RouteContext<"/site-render/[brand]
 // Lead form submissions: POST /lpb-lead on a brand host (PRD §7.5).
 export async function POST(req: Request, ctx: RouteContext<"/site-render/[brand]/[[...path]]">) {
   const { brand, path } = await ctx.params;
-  if ((path ?? []).join("/") !== "lpb-lead") return new Response("Not found", { status: 404 });
+  const route = (path ?? []).join("/");
+  if (route === "lpb-e") {
+    // Analytics beacon (sendBeacon posts text/plain to avoid a CORS preflight).
+    const text = await req.text().catch(() => "");
+    if (text.length > 32_000) return new Response(null, { status: 413 });
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return new Response(null, { status: 400 });
+    }
+    const { status } = await ingestBatch(brand.toLowerCase(), req, body);
+    return new Response(null, { status });
+  }
+  if (route !== "lpb-lead") return new Response("Not found", { status: 404 });
 
   const isJson = (req.headers.get("content-type") ?? "").includes("application/json");
   let body: FormData | Record<string, unknown>;
@@ -35,7 +50,7 @@ export async function POST(req: Request, ctx: RouteContext<"/site-render/[brand]
   } catch {
     return new Response("Bad request", { status: 400 });
   }
-  const result = await submitLead(brand.toLowerCase(), clientIp(req.headers), readSubmission(body));
+  const result = await submitLead(brand.toLowerCase(), clientIp(req.headers), readSubmission(body), req.headers.get("user-agent"));
 
   if (isJson) {
     return Response.json(result.ok ? result : { ok: false, error: result.error }, { status: result.ok ? 200 : result.status });

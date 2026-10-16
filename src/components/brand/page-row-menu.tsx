@@ -81,6 +81,9 @@ export function PageRowMenu({ page, isHome }: { page: PageLite; isHome: boolean 
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>Pengaturan (nama, slug, SEO)</DropdownMenuItem>
           <DropdownMenuItem asChild>
+            <Link href={`${pathname}/pages/${page.id}/analytics`}>Analytics halaman</Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
             <Link href={`${pathname}/pages/${page.id}`}>Cek tracking &amp; link iklan</Link>
           </DropdownMenuItem>
           {!isHome ? <DropdownMenuItem onSelect={() => run(() => setHomePageAction(page.id), "Dijadikan halaman utama")}>Jadikan halaman utama</DropdownMenuItem> : null}

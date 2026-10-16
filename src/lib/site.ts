@@ -1,4 +1,7 @@
 import "server-only";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import { BASE_CSS } from "@/blocks/base-css";
 import { renderBlocks, walkBlocks, type PageData } from "@/blocks/render";
@@ -48,6 +51,16 @@ async function purgeBrandEdge(brandSlug: string) {
     if (zoneId) await purgeUrls(paths.map((p) => `https://${d.hostname}/${p}`), zoneId);
   }
 }
+
+// Content hash in the runtime URL so a new runtime bypasses every cache at once.
+const RUNTIME_SRC = (() => {
+  try {
+    const file = readFileSync(path.join(process.cwd(), "public/lpb/runtime.js"));
+    return `/lpb/runtime.js?v=${createHash("sha256").update(file).digest("hex").slice(0, 10)}`;
+  } catch {
+    return "/lpb/runtime.js";
+  }
+})();
 
 function absolute(url: string, origin: string): string {
   return /^https?:\/\//.test(url) ? url : `${origin}${url}`;
@@ -157,10 +170,10 @@ async function buildPage(
 <head>
 ${head}
 </head>
-<body>
+<body data-lpb-p="${escapeHtml(page.id)}" data-lpb-v="${escapeHtml(page.publishedVersion.id)}">
 <div class="lpb-page" style="${escapeHtml(styleToString(rootStyle(root, hasSticky) as Record<string, unknown>))}"><div class="lpb-wrap">${body}</div></div>
 ${bodyCode}
-<script src="/lpb/runtime.js" defer></script>
+<script src="${RUNTIME_SRC}" defer></script>
 </body>
 </html>`;
 

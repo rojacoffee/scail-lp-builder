@@ -28,11 +28,20 @@ function IdList({ label, hint, values, onChange, placeholder }: { label: string;
   );
 }
 
-export function PixelForm({ brandId, initial }: { brandId: string; initial: { metaPixelIds: string[]; tiktokPixelIds: string[]; ga4: string; clarity: string } }) {
+export function PixelForm({
+  brandId,
+  initial,
+}: {
+  brandId: string;
+  initial: { metaPixelIds: string[]; tiktokPixelIds: string[]; ga4: string; clarity: string; capiPixels: string[]; testEventCode: string };
+}) {
   const [meta, setMeta] = useState(initial.metaPixelIds.length ? initial.metaPixelIds : [""]);
   const [tiktok, setTiktok] = useState(initial.tiktokPixelIds);
   const [ga4, setGa4] = useState(initial.ga4);
   const [clarity, setClarity] = useState(initial.clarity);
+  const [capiTokens, setCapiTokens] = useState<Record<string, string>>({});
+  const [testCode, setTestCode] = useState(initial.testEventCode);
+  const savedMeta = initial.metaPixelIds;
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
 
@@ -43,7 +52,8 @@ export function PixelForm({ brandId, initial }: { brandId: string; initial: { me
         e.preventDefault();
         setError("");
         start(async () => {
-          const res = await saveTrackingAction({ brandId, metaPixelIds: meta, tiktokPixelIds: tiktok, ga4, clarity });
+          const res = await saveTrackingAction({ brandId, metaPixelIds: meta, tiktokPixelIds: tiktok, ga4, clarity, capiTokens, testEventCode: testCode });
+          if (!res?.error) setCapiTokens({});
           if (res?.error) setError(res.error);
           else if (res?.ok) toast.success(res.ok);
         });
@@ -62,6 +72,49 @@ export function PixelForm({ brandId, initial }: { brandId: string; initial: { me
           <p className="text-xs text-muted-foreground">Heatmap dan rekaman sesi gratis dari Microsoft.</p>
         </div>
       </div>
+      {savedMeta.length ? (
+        <div className="space-y-3 rounded-lg border p-4">
+          <div>
+            <div className="font-medium text-ink">Meta Conversions API (opsional)</div>
+            <p className="text-xs text-muted-foreground">
+              Event klik tombol dan form juga dikirim dari server, jadi tetap tercatat walau browser memblokir Pixel. Token dibuat di Events Manager → pilih
+              Pixel → Settings → Conversions API → Generate access token. Token disimpan terenkripsi dan tidak ditampilkan lagi.
+            </p>
+          </div>
+          {savedMeta.map((id) => {
+            const stored = initial.capiPixels.includes(id);
+            const v = capiTokens[id] ?? "";
+            return (
+              <div key={id} className="space-y-1.5">
+                <Label htmlFor={`capi-${id}`} className="font-mono text-xs">
+                  Pixel {id} {stored ? <span className="ml-1 font-sans text-success">· token tersimpan</span> : null}
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    id={`capi-${id}`}
+                    type="password"
+                    autoComplete="off"
+                    value={v === "-" ? "" : v}
+                    placeholder={stored ? "Kosongkan untuk tetap memakai token lama" : "Tempel access token"}
+                    onChange={(e) => setCapiTokens({ ...capiTokens, [id]: e.target.value })}
+                    className="font-mono"
+                  />
+                  {stored ? (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setCapiTokens({ ...capiTokens, [id]: "-" })} disabled={v === "-"}>
+                      {v === "-" ? "Akan dihapus" : "Hapus token"}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+          <div className="space-y-1.5">
+            <Label htmlFor="test-code">Test event code (opsional, untuk uji di Events Manager)</Label>
+            <Input id="test-code" value={testCode} onChange={(e) => setTestCode(e.target.value)} placeholder="TEST12345" className="max-w-56 font-mono" />
+            <p className="text-xs text-muted-foreground">Kosongkan lagi setelah selesai uji, supaya event masuk ke data asli.</p>
+          </div>
+        </div>
+      ) : null}
       {error ? <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p> : null}
       <Button type="submit" disabled={pending}>{pending ? "Menyimpan…" : "Simpan pixel"}</Button>
     </form>

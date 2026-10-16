@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { leadFormRateLimit } from "@/lib/rate-limit";
 import { notifyNewLead } from "@/lib/email";
+import { sendCapi } from "@/lib/capi";
 import { normalizeWaNumber } from "@/blocks/action";
 import { fieldKey, fillTemplate, findLeadForm, type LeadFormProps } from "@/blocks/lead-form";
 import type { PageData } from "@/blocks/render";
@@ -14,6 +15,9 @@ export type LeadSubmission = {
   attribution: Record<string, string>;
   visitorId: string | null;
   eventId: string | null;
+  fbp: string | null;
+  fbc: string | null;
+  url: string | null;
 };
 
 export type LeadResult =
@@ -53,10 +57,13 @@ export function readSubmission(input: FormData | Record<string, unknown>): LeadS
     attribution,
     visitorId: get("_vid").slice(0, 64) || null,
     eventId: get("_eid").slice(0, 80) || null,
+    fbp: get("_fbp").slice(0, 200) || null,
+    fbc: get("_fbc").slice(0, 300) || null,
+    url: /^https?:\/\//.test(get("_url")) ? get("_url").slice(0, 500) : null,
   };
 }
 
-export async function submitLead(brandSlug: string, ip: string, sub: LeadSubmission): Promise<LeadResult> {
+export async function submitLead(brandSlug: string, ip: string, sub: LeadSubmission, ua: string | null = null): Promise<LeadResult> {
   const brand = await prisma.brand.findUnique({ where: { slug: brandSlug } });
   if (!brand || !brand.active) return { ok: false, status: 404, error: "Halaman tidak ditemukan" };
   // Counted only for real brands, keyed per brand (one brand's flood can't block another's forms).
@@ -118,7 +125,14 @@ export async function submitLead(brandSlug: string, ip: string, sub: LeadSubmiss
       eventId: sub.eventId,
     },
   });
-  if (!isSpam) notifyNewLead(lead.id);
+  if (!isSpam) {
+    notifyNewLead(lead.id);
+    if (form.metaEvent && sub.eventId) {
+      sendCapi(brand.id, [
+        { name: form.metaEvent, id: sub.eventId, time: new Date(), url: sub.url, ip: ip === "unknown" ? null : ip, ua, fbp: sub.fbp, fbc: sub.fbc, visitorId: sub.visitorId, phone, email },
+      ]);
+    }
+  }
 
   let redirect: string | null = null;
   if (form.after === "redirect" && /^https?:\/\//i.test(form.redirectUrl ?? "")) redirect = form.redirectUrl;

@@ -2,6 +2,8 @@
  * - Fires Meta / TikTok / GA4 events per element (data-lpb payload, PRD §4.4)
  * - Forwards utm_* / fbclid / ttclid / gclid to outbound links
  * - Lead forms (fetch submit + Lead event after the server accepts)
+ * - First-party analytics: page views, clicks with in-block position (heatmap),
+ *   CTA / rage / dead clicks, scroll depth, section views (PRD §4.9)
  * - Countdown timers and sticky CTA visibility
  */
 (function () {
@@ -69,7 +71,8 @@
       var el = ev.target && ev.target.closest ? ev.target.closest("[data-lpb]") : null;
       if (!el) return;
       var p = payload(el);
-      fire(p);
+      // Remembered so the analytics event (and server-side CAPI) reuse the pixel's eventID.
+      el.__lpbEid = fire(p);
       var href = el.getAttribute("href");
       // Give pixels a moment before leaving the page in the same tab.
       var leavesPage = href && href.charAt(0) !== "#" && el.getAttribute("target") !== "_blank";
@@ -92,6 +95,18 @@
     } catch (e) {}
     return v;
   }
+  function cookie(name) {
+    var m = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]*)"));
+    return m ? decodeURIComponent(m[1]) : "";
+  }
+  // Meta click id: the pixel's _fbc cookie, or built from fbclid as Meta documents.
+  function fbc() {
+    var c = cookie("_fbc");
+    if (c) return c;
+    var id = params.get("fbclid");
+    return id ? "fb.1." + Date.now() + "." + id : "";
+  }
+
   var vid = store("lpb_vid") || store("lpb_vid", "v." + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
   var attribution = {};
   forwarded.forEach(function (kv) {
@@ -124,6 +139,9 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          _fbp: cookie("_fbp"),
+          _fbc: fbc(),
+          _url: location.href.slice(0, 500),
           _page: fd.get("_page"),
           _block: fd.get("_block"),
           website: fd.get("website") || "",
@@ -153,6 +171,9 @@
           try {
             if (window.gtag) window.gtag("event", "generate_lead", {});
           } catch (e) {}
+          var blockEl = form.closest("[data-b]");
+          track({ t: "lead", b: blockEl ? blockEl.getAttribute("data-b") : "" });
+          flush();
           if (res.body.redirect) {
             setTimeout(function () {
               location.href = res.body.redirect;
@@ -168,6 +189,179 @@
         });
     });
   });
+
+  // ---------------------------------------------------------------- analytics
+  var PAGE = document.body.getAttribute("data-lpb-p");
+  var VERSION = document.body.getAttribute("data-lpb-v");
+  var track = function () {};
+  var flush = function () {};
+  if (PAGE) {
+    var sid = (function () {
+      var now = Date.now();
+      try {
+        var raw = JSON.parse(sessionStorage.getItem("lpb_sid") || "null");
+        // A session ends after 30 minutes without activity.
+        var id = raw && now - raw.at < 30 * 60000 ? raw.id : "s." + now.toString(36) + Math.random().toString(36).slice(2, 8);
+        sessionStorage.setItem("lpb_sid", JSON.stringify({ id: id, at: now }));
+        return id;
+      } catch (e) {
+        return "s." + now.toString(36);
+      }
+    })();
+    var w = innerWidth;
+    var device = w < 768 ? "m" : w < 1024 ? "t" : "d";
+    var refHost = "";
+    try {
+      refHost = document.referrer ? new URL(document.referrer).hostname : "";
+    } catch (e) {}
+    var utm = {
+      s: params.get("utm_source") || "",
+      m: params.get("utm_medium") || "",
+      c: params.get("utm_campaign") || "",
+      t: params.get("utm_content") || "",
+    };
+    var queue = [];
+    flush = function () {
+      if (!queue.length) return;
+      var now = Date.now();
+      var batch = queue.splice(0, 50).map(function (e) {
+        var out = { t: e.t };
+        if (e.b) out.b = e.b;
+        if (e.l) out.l = String(e.l).slice(0, 120);
+        if (typeof e.v === "number") out.v = e.v;
+        if (typeof e.x === "number") out.x = e.x;
+        if (typeof e.y === "number") out.y = e.y;
+        if (e.i) out.i = e.i;
+        if (e.m) out.m = e.m;
+        if (e.mc) out.mc = true;
+        if (typeof e.cv === "number") out.cv = e.cv;
+        if (e.cn) out.cn = String(e.cn).slice(0, 120);
+        out.o = Math.min(600000, now - e.at);
+        return out;
+      });
+      var body = JSON.stringify({
+        p: PAGE,
+        v: VERSION || undefined,
+        vid: vid,
+        sid: sid,
+        d: device,
+        w: w,
+        u: utm,
+        r: refHost,
+        fbp: cookie("_fbp") || undefined,
+        fbc: fbc() || undefined,
+        url: location.href.slice(0, 500),
+        e: batch,
+      });
+      var sent = false;
+      try {
+        sent = navigator.sendBeacon && navigator.sendBeacon("/lpb-e", body);
+      } catch (e) {}
+      if (!sent) {
+        try {
+          fetch("/lpb-e", { method: "POST", body: body, keepalive: true, headers: { "Content-Type": "text/plain" } });
+        } catch (e) {}
+      }
+      if (queue.length) flush();
+    };
+    track = function (e) {
+      e.at = Date.now();
+      queue.push(e);
+      if (queue.length >= 40) flush();
+    };
+    setInterval(flush, 5000);
+    addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") flush();
+    });
+    addEventListener("pagehide", flush);
+
+    // Send the page view at once: short bounces would otherwise never reach the server.
+    track({ t: "pv" });
+    flush();
+
+    // Clicks: position inside the nearest block (0..1), for heatmaps.
+    var recent = [];
+    var INTERACTIVE = "a,button,input,select,textarea,label,summary,video,iframe,[data-lpb],[role=button]";
+    document.addEventListener(
+      "click",
+      function (ev) {
+        var target = ev.target;
+        if (!target || !target.closest) return;
+        var block = target.closest("[data-b]");
+        var ev2 = { t: "click" };
+        if (block) {
+          var r = block.getBoundingClientRect();
+          ev2.b = block.getAttribute("data-b");
+          if (r.width > 0 && r.height > 0) {
+            ev2.x = Math.max(0, Math.min(1, Math.round(((ev.clientX - r.left) / r.width) * 1000) / 1000));
+            ev2.y = Math.max(0, Math.min(1, Math.round(((ev.clientY - r.top) / r.height) * 1000) / 1000));
+          }
+        }
+        var cta = target.closest("[data-lpb]");
+        if (cta) {
+          var cp = payload(cta);
+          ev2.t = "cta";
+          ev2.l = cp.l || "";
+          if (cp.m) {
+            ev2.m = cp.m;
+            if (cp.mc) ev2.mc = true;
+            if (typeof cp.v === "number") ev2.cv = cp.v;
+            if (cp.n) ev2.cn = cp.n;
+            ev2.i = cta.__lpbEid || "";
+          }
+        } else if (!target.closest(INTERACTIVE)) {
+          ev2.t = "dead";
+        }
+        track(ev2);
+        // Rage click: 3 clicks within 800 ms and 32 px.
+        var now = Date.now();
+        recent = recent.filter(function (c) {
+          return now - c.at < 800 && Math.abs(c.x - ev.clientX) < 32 && Math.abs(c.y - ev.clientY) < 32;
+        });
+        recent.push({ at: now, x: ev.clientX, y: ev.clientY });
+        if (recent.length === 3) track({ t: "rage", b: ev2.b, x: ev2.x, y: ev2.y });
+        if (cta) flush();
+      },
+      true
+    );
+
+    // Scroll depth milestones.
+    var marks = [25, 50, 75, 100];
+    var onDepth = function () {
+      var max = document.documentElement.scrollHeight - innerHeight;
+      var pct = max > 0 ? ((scrollY + 1) / max) * 100 : 100;
+      while (marks.length && pct >= marks[0]) track({ t: "scroll", v: marks.shift() });
+    };
+    addEventListener("scroll", onDepth, { passive: true });
+    setTimeout(onDepth, 1000);
+
+    // Section views: at least half the block visible for one second, once per block.
+    if ("IntersectionObserver" in window) {
+      var timers = {};
+      var seen = {};
+      var io = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (en) {
+            var id = en.target.getAttribute("data-b");
+            if (!id || seen[id]) return;
+            if (en.isIntersecting) {
+              timers[id] = setTimeout(function () {
+                seen[id] = true;
+                track({ t: "view", b: id });
+                io.unobserve(en.target);
+              }, 1000);
+            } else {
+              clearTimeout(timers[id]);
+            }
+          });
+        },
+        { threshold: 0.5 }
+      );
+      document.querySelectorAll("[data-b]").forEach(function (el) {
+        io.observe(el);
+      });
+    }
+  }
 
   // Countdown timers (data-lpb-countdown = ISO end time).
   var timers = document.querySelectorAll("[data-lpb-countdown]");

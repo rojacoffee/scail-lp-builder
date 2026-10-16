@@ -3,6 +3,7 @@ import { requireBrandBySlug } from "@/lib/auth";
 import { PageBody } from "@/components/page-header";
 import { PixelForm } from "@/components/brand/pixel-form";
 import { CustomCodes } from "@/components/brand/custom-codes";
+import { readCapiTokens } from "@/lib/capi";
 
 export default async function TrackingPage({ params }: PageProps<"/app/b/[brandSlug]/tracking">) {
   const { brandSlug } = await params;
@@ -25,6 +26,8 @@ export default async function TrackingPage({ params }: PageProps<"/app/b/[brandS
             tiktokPixelIds: tracking.tiktokPixelIds,
             ga4: tracking.ga4MeasurementId ?? "",
             clarity: tracking.clarityProjectId ?? "",
+            capiPixels: Object.keys(readCapiTokens(tracking.metaCapiTokenEnc)),
+            testEventCode: tracking.metaTestEventCode ?? "",
           }}
         />
       </section>

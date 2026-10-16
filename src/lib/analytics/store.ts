@@ -1,0 +1,113 @@
+import "server-only";
+import { prisma } from "@/lib/prisma";
+
+// Raw analytics events live in their own Postgres schema, outside Prisma's
+// control (Prisma cannot model partitioned tables and would try to drop them).
+// Monthly range partitions; a DEFAULT partition catches anything outside them.
+// No IP addresses are stored (PRD NFR-09).
+
+export const EVENT_TYPES = ["pv", "click", "cta", "rage", "dead", "scroll", "view", "lead"] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+export type EventRow = {
+  ts: Date;
+  brandId: string;
+  pageId: string;
+  versionId: string | null;
+  visitorId: string;
+  sessionId: string;
+  type: EventType;
+  blockId: string | null;
+  label: string | null;
+  value: number | null;
+  x: number | null;
+  y: number | null;
+  device: string | null;
+  vw: number | null;
+  utmSource: string | null;
+  utmMedium: string | null;
+  utmCampaign: string | null;
+  utmContent: string | null;
+  refHost: string | null;
+  country: string | null;
+};
+
+const RETENTION_MONTHS = 13;
+
+function monthStart(d: Date, offset = 0): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offset, 1));
+}
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const partName = (d: Date) => `events_${d.getUTCFullYear()}_${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+
+/** Idempotent: schema, parent table, indexes, partitions for last/this/next 2 months, retention. */
+export async function ensureAnalytics(now = new Date()): Promise<void> {
+  await prisma.$executeRawUnsafe(`CREATE SCHEMA IF NOT EXISTS analytics`);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS analytics.events (
+      id bigserial,
+      ts timestamptz NOT NULL DEFAULT now(),
+      brand_id text NOT NULL,
+      page_id text NOT NULL,
+      version_id text,
+      visitor_id text NOT NULL,
+      session_id text NOT NULL,
+      type text NOT NULL,
+      block_id text,
+      label text,
+      value integer,
+      x real,
+      y real,
+      device text,
+      vw integer,
+      utm_source text,
+      utm_medium text,
+      utm_campaign text,
+      utm_content text,
+      ref_host text,
+      country text,
+      PRIMARY KEY (id, ts)
+    ) PARTITION BY RANGE (ts)`);
+  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS events_page_ts ON analytics.events (page_id, ts)`);
+  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS events_brand_ts ON analytics.events (brand_id, ts)`);
+  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS analytics.events_default PARTITION OF analytics.events DEFAULT`);
+  for (let i = -1; i <= 2; i++) {
+    const from = monthStart(now, i);
+    const to = monthStart(now, i + 1);
+    // Names and bounds come from Date math, never from input.
+    await prisma
+      .$executeRawUnsafe(
+        `CREATE TABLE IF NOT EXISTS analytics.${partName(from)} PARTITION OF analytics.events FOR VALUES FROM ('${ymd(from)}') TO ('${ymd(to)}')`,
+      )
+      .catch((e: unknown) => console.error("analytics partition create failed", partName(from), e));
+  }
+  // Retention: drop monthly partitions older than RETENTION_MONTHS.
+  const cutoff = monthStart(now, -RETENTION_MONTHS);
+  const parts = await prisma.$queryRawUnsafe<{ name: string }[]>(
+    `SELECT c.relname AS name FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid JOIN pg_class p ON p.oid = i.inhparent
+     JOIN pg_namespace n ON n.oid = p.relnamespace WHERE n.nspname = 'analytics' AND p.relname = 'events'`,
+  );
+  for (const { name } of parts) {
+    const m = name.match(/^events_(\d{4})_(\d{2})$/);
+    if (m && Date.UTC(Number(m[1]), Number(m[2]) - 1, 1) < cutoff.getTime()) {
+      await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS analytics.${name}`);
+    }
+  }
+}
+
+/** One multi-row insert per batch via UNNEST of column arrays. */
+export async function insertEvents(rows: EventRow[]): Promise<void> {
+  if (rows.length === 0) return;
+  const col = <K extends keyof EventRow>(k: K) => rows.map((r) => r[k]);
+  await prisma.$executeRaw`
+    INSERT INTO analytics.events
+      (ts, brand_id, page_id, version_id, visitor_id, session_id, type, block_id, label, value, x, y, device, vw,
+       utm_source, utm_medium, utm_campaign, utm_content, ref_host, country)
+    SELECT * FROM unnest(
+      ${col("ts")}::timestamptz[], ${col("brandId")}::text[], ${col("pageId")}::text[], ${col("versionId")}::text[],
+      ${col("visitorId")}::text[], ${col("sessionId")}::text[], ${col("type")}::text[], ${col("blockId")}::text[],
+      ${col("label")}::text[], ${col("value")}::int[], ${col("x")}::real[], ${col("y")}::real[], ${col("device")}::text[],
+      ${col("vw")}::int[], ${col("utmSource")}::text[], ${col("utmMedium")}::text[], ${col("utmCampaign")}::text[],
+      ${col("utmContent")}::text[], ${col("refHost")}::text[], ${col("country")}::text[]
+    )`;
+}

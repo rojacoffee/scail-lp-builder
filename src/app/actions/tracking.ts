@@ -7,6 +7,7 @@ import { getUserForBrand } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { invalidateBrandCache } from "@/lib/site";
 import { CLARITY_RE, GA4_RE, META_PIXEL_RE, TIKTOK_PIXEL_RE, cleanIdList, scanCustomCode, type ScanResult } from "@/lib/tracking";
+import { readCapiTokens, writeCapiTokens } from "@/lib/capi";
 
 async function brandFor(brandId: string) {
   const user = await getUserForBrand(brandId);
@@ -21,6 +22,9 @@ const PixelSchema = z.object({
   tiktokPixelIds: z.array(z.string()).max(10),
   ga4: z.string().trim().toUpperCase(),
   clarity: z.string().trim().toLowerCase(),
+  /** pixelId → new token; "" keeps the stored one, "-" removes it. Never echoed back. */
+  capiTokens: z.record(z.string(), z.string().max(400)).default({}),
+  testEventCode: z.string().trim().max(40).default(""),
 });
 
 export type TrackingState = { error?: string; ok?: string } | undefined;
@@ -39,15 +43,36 @@ export async function saveTrackingAction(input: z.input<typeof PixelSchema>): Pr
   if (ga4 && !GA4_RE.test(ga4)) return { error: "GA4 Measurement ID harus berformat G-XXXXXXX." };
   if (clarity && !CLARITY_RE.test(clarity)) return { error: "Clarity Project ID tidak valid." };
 
+  const metaIds = cleanIdList(metaPixelIds, META_PIXEL_RE);
+  if (parsed.data.testEventCode && !/^TEST[A-Z0-9]{2,30}$/i.test(parsed.data.testEventCode)) return { error: "Test event code biasanya berformat TEST12345." };
+  const current = await prisma.trackingConfig.findUnique({ where: { brandId: r.brand.id } });
+  const tokens = readCapiTokens(current?.metaCapiTokenEnc);
+  for (const [pixelId, value] of Object.entries(parsed.data.capiTokens)) {
+    const v = value.trim();
+    if (v === "-") delete tokens[pixelId];
+    else if (v) {
+      if (!/^[A-Za-z0-9_-]{50,400}$/.test(v)) return { error: `Token Conversions API untuk ${pixelId} tidak valid.` };
+      tokens[pixelId] = v;
+    }
+  }
+  // Tokens of removed pixels go with them.
+  for (const id of Object.keys(tokens)) if (!metaIds.includes(id)) delete tokens[id];
   const data = {
-    metaPixelIds: cleanIdList(metaPixelIds, META_PIXEL_RE),
+    metaPixelIds: metaIds,
     tiktokPixelIds: cleanIdList(tiktokPixelIds, TIKTOK_PIXEL_RE, true),
     ga4MeasurementId: ga4 || null,
     clarityProjectId: clarity || null,
+    metaCapiTokenEnc: writeCapiTokens(tokens),
+    metaTestEventCode: parsed.data.testEventCode.toUpperCase() || null,
   };
   await prisma.trackingConfig.upsert({ where: { brandId: r.brand.id }, create: { brandId: r.brand.id, ...data }, update: data });
   invalidateBrandCache(r.brand.slug);
-  await writeAuditLog({ userId: r.user.id, brandId: r.brand.id, action: "tracking.update", meta: data });
+  await writeAuditLog({
+    userId: r.user.id,
+    brandId: r.brand.id,
+    action: "tracking.update",
+    meta: { ...data, metaCapiTokenEnc: undefined, capiPixels: Object.keys(tokens) },
+  });
   revalidatePath(`/app/b/${r.brand.slug}/tracking`);
   return { ok: "Pengaturan pixel tersimpan. Berlaku langsung di halaman yang sudah live." };
 }
