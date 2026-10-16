@@ -72,8 +72,11 @@ export async function saveLeadNotifyAction(brandId: string, raw: string): Promis
   const existing = await prisma.notifyRecipient.findMany({ where: { brandId } });
   await prisma.notifyRecipient.deleteMany({ where: { brandId, email: { notIn: emails } } });
   const fresh = emails.filter((e) => !existing.some((x) => x.email === e));
-  // Saving again resends to addresses that never confirmed (failed send or expired link), with a new token.
-  const unconfirmed = existing.filter((x) => !x.confirmedAt && emails.includes(x.email));
+  // Saving again resends to addresses that never confirmed, but only once their last
+  // email is over an hour old (a failed send, or a link that went unused), so a
+  // fresh link is not replaced by every save.
+  const staleBefore = Date.now() - 60 * 60_000;
+  const unconfirmed = existing.filter((x) => !x.confirmedAt && emails.includes(x.email) && x.createdAt.getTime() < staleBefore);
   const toSend = [...fresh.map((email) => ({ email, id: null as string | null })), ...unconfirmed.map((x) => ({ email: x.email, id: x.id }))];
 
   let failed = 0;

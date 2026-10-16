@@ -122,7 +122,14 @@ export async function applyWinnerAction(id: string, variantId: string): Promise<
     });
     if (updated.count === 0) return { error: "Draft halaman A baru saja berubah. Coba lagi." };
     const res = await publishPage(exp.controlPageId, user.id, current.draftRevision + 1);
-    if (!res.ok) return { error: res.error };
+    if (!res.ok) {
+      // Put A's own draft back so a failed publish leaves nothing half-applied.
+      await prisma.page.updateMany({
+        where: { id: exp.controlPageId, draftRevision: current.draftRevision + 1 },
+        data: { draftData: current.draftData as Prisma.InputJsonValue, draftRevision: { increment: 1 } },
+      });
+      return { error: res.error };
+    }
   }
   await prisma.experiment.update({ where: { id }, data: { status: "STOPPED", stoppedAt: exp.stoppedAt ?? new Date(), winnerPageId: winner.pageId } });
   await writeAuditLog({ userId: user.id, brandId: exp.brandId, action: "experiment.apply_winner", targetType: "experiment", targetId: id, meta: { variant: winner.label } });

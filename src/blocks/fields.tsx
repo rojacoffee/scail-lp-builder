@@ -97,12 +97,17 @@ function AssetLibrary({ brandId, onPick, onClose }: { brandId: string; onPick: (
   }, [q, load]);
 
   const dialogRef = useRef<HTMLDivElement>(null);
+  // Parents pass a new onClose each render; read it through a ref so the effect runs once.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
   // Modal focus: Tab cycles inside the dialog, Escape closes, focus returns to the opener.
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        onClose();
+        closeRef.current();
         return;
       }
       if (e.key !== "Tab" || !dialogRef.current) return;
@@ -124,7 +129,7 @@ function AssetLibrary({ brandId, onPick, onClose }: { brandId: string; onPick: (
       removeEventListener("keydown", onKey);
       opener?.focus?.();
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div

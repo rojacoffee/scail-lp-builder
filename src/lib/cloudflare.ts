@@ -35,9 +35,13 @@ export async function upsertCacheRule(zoneId: string, rule: CacheRule): Promise<
   if (entry.status === 404) {
     // No cache rules in this zone yet: creating the entrypoint cannot drop anything.
     const r = await cf(`/zones/${zoneId}/rulesets/phases/http_request_cache_settings/entrypoint`, { method: "PUT", body: JSON.stringify({ rules: [rule] }) });
+    if (!r.ok) console.error("cache rule create failed", zoneId, r.errors);
     return r.ok;
   }
-  if (!entry.ok) return false;
+  if (!entry.ok) {
+    console.error("cache rule read failed", zoneId, entry.status, entry.errors);
+    return false;
+  }
   const existing = entry.result.rules?.find((r) => r.description === rule.description);
   const r = existing
     ? await cf(`/zones/${zoneId}/rulesets/${entry.result.id}/rules/${existing.id}`, { method: "PATCH", body: JSON.stringify(rule) })

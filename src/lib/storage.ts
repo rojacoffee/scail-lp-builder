@@ -1,5 +1,5 @@
 import "server-only";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, statfs, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
@@ -47,6 +47,27 @@ export async function putObject(key: string, body: Buffer, contentType: string):
   const file = path.join(LOCAL_ROOT, key);
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, body);
+}
+
+/**
+ * Uploaded originals are never public: they always go to local disk outside any
+ * served prefix, whatever the driver (an R2 bucket here would be public).
+ */
+export async function putPrivateObject(key: string, body: Buffer): Promise<void> {
+  const file = path.join(LOCAL_ROOT, safeKey(key));
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, body);
+}
+
+/** Free bytes on the disk that holds local storage (the VPS is shared with other apps). */
+export async function freeDiskBytes(): Promise<number> {
+  try {
+    await mkdir(LOCAL_ROOT, { recursive: true });
+    const s = await statfs(LOCAL_ROOT);
+    return s.bavail * s.bsize;
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
 }
 
 /** Local driver only: read a stored file for the /lpb-media route. */

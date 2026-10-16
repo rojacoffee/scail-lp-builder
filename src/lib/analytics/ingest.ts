@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimit, rateLimitN } from "@/lib/rate-limit";
 import { resolveCustomHost } from "@/lib/domains";
 import { EVENT_TYPES, insertEvents, type EventRow } from "./store";
 import { sendCapi } from "@/lib/capi";
@@ -73,16 +73,21 @@ export async function ingestBatch(site: string, req: Request, body: unknown): Pr
     select: { id: true, brandId: true, publishedVersionId: true, pixelOverride: true },
   });
   if (!page) return { status: 404 };
+  // Budgets count events, not batches (a batch holds up to 50), so a flood cannot fill the disk.
   if (!rateLimit(`ev-page:${page.id}`, 3000, 60_000).ok) return { status: 429 };
+  if (!rateLimitN(`ev-page-n:${page.id}`, b.e.length, 30_000, 60_000).ok) return { status: 429 };
+  if (!rateLimitN(`ev-vid-n:${b.vid}`, b.e.length, 1_000, 10 * 60_000).ok) return { status: 429 };
 
   const now = Date.now();
   const country = (req.headers.get("cf-ipcountry") ?? "").slice(0, 2) || null;
   // A cached page may still report an older version of this page; anything else is replaced.
-  const versionId = b.v && b.v !== page.publishedVersionId && !(await versionOfPage(b.v, page.id)) ? page.publishedVersionId : b.v || page.publishedVersionId;
-  const events = await verifiedLeads(b.e, page.id, b.vid);
-  const variantId = b.x && (await armOfPage(b.x, page.id)) ? b.x : null;
-  if (events.length === 0) return { status: 204 };
-  const rows: EventRow[] = events.map((e) => ({
+  const [versionOk, armOk] = await Promise.all([
+    b.v && b.v !== page.publishedVersionId ? versionOfPage(b.v, page.id) : Promise.resolve(true),
+    b.x ? armOfPage(b.x, page.id) : Promise.resolve(false),
+  ]);
+  const versionId = versionOk ? b.v || page.publishedVersionId : page.publishedVersionId;
+  const variantId = armOk ? b.x! : null;
+  const rows: EventRow[] = b.e.map((e) => ({
     ts: new Date(now - (e.o ?? 0)),
     brandId: page.brandId,
     pageId: page.id,
@@ -105,7 +110,9 @@ export async function ingestBatch(site: string, req: Request, body: unknown): Pr
     country,
     variantId,
   }));
-  await insertEvents(rows);
+  await insertEvents(rows.filter((r) => r.type !== "lead"));
+  const claims = rows.filter((r) => r.type === "lead");
+  if (claims.length) await insertVerifiedLeads(claims, page.id, b.vid);
 
   // Server-side copies of CTA pixel events, deduplicated by eventID. Event name,
   // value and content come from the published page, never from the payload.
@@ -131,24 +138,25 @@ async function versionOfPage(versionId: string, pageId: string): Promise<boolean
   return !!(await prisma.pageVersion.findFirst({ where: { id: versionId, pageId }, select: { id: true } }));
 }
 
-type BatchEvent = z.infer<typeof BatchSchema>["e"][number];
-
 /**
  * "lead" events come from the browser, so they only count when a real (non-spam)
  * lead from this visitor on this page was stored in the last 10 minutes, and at
- * most once per stored lead.
+ * most once per stored lead. Count and insert run under a per-visitor lock so two
+ * batches arriving together cannot both claim the same lead.
  */
-async function verifiedLeads(events: BatchEvent[], pageId: string, visitorId: string): Promise<BatchEvent[]> {
-  const claims = events.filter((e) => e.t === "lead");
-  if (claims.length === 0) return events;
-  const others = events.filter((e) => e.t !== "lead");
+async function insertVerifiedLeads(claims: EventRow[], pageId: string, visitorId: string): Promise<void> {
   const since = new Date(Date.now() - 10 * 60_000);
-  const stored = await prisma.lead.count({ where: { pageId, visitorId, status: { not: "SPAM" }, createdAt: { gte: since } } });
-  if (stored === 0) return others;
-  const counted = await prisma.$queryRaw<{ n: bigint }[]>`
-    SELECT count(*) AS n FROM analytics.events WHERE page_id = ${pageId} AND visitor_id = ${visitorId} AND type = 'lead' AND ts >= ${since}`;
-  const allowed = Math.max(0, stored - Number(counted[0]?.n ?? 0));
-  return [...others, ...claims.slice(0, allowed)];
+  // Event times may be backdated by up to 10 minutes (batch offset), so look back that far too.
+  const countedSince = new Date(since.getTime() - 10 * 60_000);
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lead:${pageId}:${visitorId}`}))`;
+    const stored = await tx.lead.count({ where: { pageId, visitorId, status: { not: "SPAM" }, createdAt: { gte: since } } });
+    if (stored === 0) return;
+    const counted = await tx.$queryRaw<{ n: bigint }[]>`
+      SELECT count(*) AS n FROM analytics.events WHERE page_id = ${pageId} AND visitor_id = ${visitorId} AND type = 'lead' AND ts >= ${countedSince}`;
+    const allowed = Math.max(0, stored - Number(counted[0]?.n ?? 0));
+    await insertEvents(claims.slice(0, allowed), tx);
+  });
 }
 
 // Published versions never change, so their data can be cached per process.

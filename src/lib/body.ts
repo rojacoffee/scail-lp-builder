@@ -2,12 +2,12 @@ import "server-only";
 
 /**
  * Read a request body as text, stopping once it exceeds `maxBytes` instead of
- * buffering whatever the client sends. Returns null when too large or unreadable.
+ * buffering whatever the client sends.
  */
-export async function readBodyLimited(req: Request, maxBytes: number): Promise<string | null> {
+export async function readBodyLimited(req: Request, maxBytes: number): Promise<{ text: string } | { error: 413 | 400 }> {
   const declared = Number(req.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > maxBytes) return null;
-  if (!req.body) return "";
+  if (Number.isFinite(declared) && declared > maxBytes) return { error: 413 };
+  if (!req.body) return { text: "" };
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -18,12 +18,13 @@ export async function readBodyLimited(req: Request, maxBytes: number): Promise<s
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel().catch(() => {});
-        return null;
+        return { error: 413 };
       }
       chunks.push(value);
     }
   } catch {
-    return null;
+    // Client aborted or the connection broke mid-body.
+    return { error: 400 };
   }
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  return { text: new TextDecoder().decode(Buffer.concat(chunks)) };
 }

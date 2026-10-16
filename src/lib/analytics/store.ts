@@ -122,10 +122,12 @@ export async function lifetimeVisitors(pageIds: string[]): Promise<Map<string, n
 }
 
 /** One multi-row insert per batch via UNNEST of column arrays. */
-export async function insertEvents(rows: EventRow[]): Promise<void> {
+type Db = Pick<typeof prisma, "$executeRaw">;
+
+export async function insertEvents(rows: EventRow[], db: Db = prisma): Promise<void> {
   if (rows.length === 0) return;
   const col = <K extends keyof EventRow>(k: K) => rows.map((r) => r[k]);
-  await prisma.$executeRaw`
+  await db.$executeRaw`
     INSERT INTO analytics.events
       (ts, brand_id, page_id, version_id, visitor_id, session_id, type, block_id, label, value, x, y, device, vw,
        utm_source, utm_medium, utm_campaign, utm_content, ref_host, country, variant_id)
@@ -138,7 +140,7 @@ export async function insertEvents(rows: EventRow[]): Promise<void> {
     )`;
   const pv = rows.filter((r) => r.type === "pv");
   if (pv.length) {
-    await prisma.$executeRaw`
+    await db.$executeRaw`
       INSERT INTO analytics.page_visitors (page_id, visitor_id, first_seen)
       SELECT * FROM unnest(${pv.map((r) => r.pageId)}::text[], ${pv.map((r) => r.visitorId)}::text[], ${pv.map((r) => r.ts)}::timestamptz[])
       ON CONFLICT DO NOTHING`;

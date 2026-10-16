@@ -37,6 +37,7 @@ export function walkBlocks(data: PageData, visit: (block: BlockData) => void) {
   const walk = (blocks: BlockData[] | undefined) => {
     if (!Array.isArray(blocks)) return;
     for (const block of blocks) {
+      if (!block || typeof block.type !== "string" || !block.props || typeof block.props !== "object") continue;
       visit(block);
       const slotProp = SLOT_PROPS[block.type];
       if (slotProp) walk(block.props[slotProp] as BlockData[] | undefined);

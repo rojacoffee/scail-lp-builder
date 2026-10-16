@@ -120,6 +120,8 @@ export async function resetPasswordAction(_prev: AdminState, formData: FormData)
 
   const password = tempPassword();
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(password), mustChangePassword: true } });
+  // A reset usually follows a lost or leaked password: end every session of that account.
+  await prisma.session.deleteMany({ where: { userId: user.id } });
   await revokeAllSessions(user.id);
   await writeAuditLog({ userId: admin.id, action: "user.password_reset", targetType: "user", targetId: user.id });
   return { ok: "Password direset.", credentials: { username: user.username, password } };

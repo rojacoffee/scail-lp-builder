@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
+import { isCalendarDate } from "@/lib/dates";
 
 // Dashboard queries over analytics.events. All days are WIB calendar days.
 
@@ -21,13 +22,11 @@ export function wibDate(offsetDays = 0): string {
 
 export function readAnalyticsFilters(sp: Record<string, string | string[] | undefined>, defaultDays = 7): AnalyticsFilters {
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
-  // A real calendar date (2026-02-30 is rejected because it does not round-trip).
-  const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
   const today = wibDate(0);
   const start = wibDate(defaultDays - 1);
   const device = one("device");
-  let from = isDate(one("from")) ? one("from") : start;
-  let to = isDate(one("to")) ? one("to") : today;
+  let from = isCalendarDate(one("from")) ? one("from") : start;
+  let to = isCalendarDate(one("to")) ? one("to") : today;
   if (from > to) [from, to] = [to, from];
   // Cap the range so a crafted URL cannot make the day loop or queries unbounded.
   const maxFrom = new Date(new Date(`${to}T00:00:00Z`).getTime() - (MAX_RANGE_DAYS - 1) * 86400_000).toISOString().slice(0, 10);

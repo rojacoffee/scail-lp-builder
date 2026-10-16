@@ -30,20 +30,56 @@ export function rateLimit(
   return { ok: true, remaining: limit - bucket.count, retryAfterMs: 0 };
 }
 
-// Login throttle: cap attempts per client IP and per target username inside a
-// 15-minute window. The two keys defend the two brute-force vectors (one IP
-// spraying many usernames, and many IPs targeting one account) without a permanent
-// account lockout, which would itself be a denial-of-service lever.
-const LOGIN_WINDOW_MS = 15 * 60_000;
+/** Like rateLimit, but one call consumes `n` units (e.g. events in a batch). */
+export function rateLimitN(key: string, n: number, limit: number, windowMs: number): { ok: boolean } {
+  const now = Date.now();
+  const bucket = buckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    buckets.set(key, { count: n, resetAt: now + windowMs });
+    return { ok: n <= limit };
+  }
+  if (bucket.count + n > limit) return { ok: false };
+  bucket.count += n;
+  return { ok: true };
+}
 
-export function loginRateLimit(
-  ip: string,
-  username: string,
-): { ok: boolean; retryAfterMs: number } {
-  const byIp = rateLimit(`login-ip:${ip}`, 10, LOGIN_WINDOW_MS);
-  if (!byIp.ok) return { ok: false, retryAfterMs: byIp.retryAfterMs };
-  const byUser = rateLimit(`login-user:${username.trim().toLowerCase()}`, 5, LOGIN_WINDOW_MS);
-  return { ok: byUser.ok, retryAfterMs: byUser.retryAfterMs };
+// Login throttle. Only failed attempts count, so a correct password is never
+// refused because of earlier typos. Three windows: per IP, per IP+username (the
+// normal brute-force cap), and a high per-username ceiling for attacks spread
+// over many IPs. A stranger can no longer lock an account with 5 bad guesses:
+// that only blocks their own IP, and the shared ceiling needs ~50 failures.
+const LOGIN_WINDOW_MS = 15 * 60_000;
+const LOGIN_LIMITS = { ip: 20, pair: 5, user: 50 };
+
+function loginKeys(ip: string, username: string) {
+  const u = username.trim().toLowerCase();
+  return { ip: `login-ip:${ip}`, pair: `login-pair:${ip}:${u}`, user: `login-user:${u}` };
+}
+
+function blockedFor(key: string, limit: number, now: number): number {
+  const b = buckets.get(key);
+  return b && b.resetAt > now && b.count >= limit ? b.resetAt - now : 0;
+}
+
+/** Whether a login attempt may be checked now; does not count the attempt. */
+export function loginRateLimit(ip: string, username: string): { ok: boolean; retryAfterMs: number } {
+  const now = Date.now();
+  const k = loginKeys(ip, username);
+  const wait = Math.max(blockedFor(k.ip, LOGIN_LIMITS.ip, now), blockedFor(k.pair, LOGIN_LIMITS.pair, now), blockedFor(k.user, LOGIN_LIMITS.user, now));
+  return { ok: wait === 0, retryAfterMs: wait };
+}
+
+/** Record a failed login against all three windows. */
+export function recordLoginFailure(ip: string, username: string): void {
+  const k = loginKeys(ip, username);
+  rateLimitN(k.ip, 1, Number.MAX_SAFE_INTEGER, LOGIN_WINDOW_MS);
+  rateLimitN(k.pair, 1, Number.MAX_SAFE_INTEGER, LOGIN_WINDOW_MS);
+  rateLimitN(k.user, 1, Number.MAX_SAFE_INTEGER, LOGIN_WINDOW_MS);
+}
+
+/** A successful login clears this IP's strikes for the account. */
+export function clearLoginFailures(ip: string, username: string): void {
+  buckets.delete(loginKeys(ip, username).pair);
 }
 
 // Public lead form: per-IP cap plus a coarse global cap. The per-IP key relies on

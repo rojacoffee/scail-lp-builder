@@ -1,6 +1,7 @@
 // Unsaved editor changes backed up in this browser. Keys are scoped per user and
-// page, backups expire, and all of them are wiped on logout and on the login
-// page, so a shared computer does not hand one account's drafts to the next.
+// page, backups expire, all of them are wiped on logout, and other accounts'
+// backups are dropped when someone opens the editor, so a shared computer does
+// not hand one account's drafts to the next.
 import type { Data } from "@puckeditor/core";
 
 const PREFIX = "lpb-draft-backup:";
@@ -35,7 +36,14 @@ export function clearBackup(userId: string, pageId: string) {
   } catch {}
 }
 
-/** Removes every draft backup in this browser (logout, login page). */
+/** Drops backups that belong to any other account (a session that ended without logout). */
+export function clearOtherUsersBackups(userId: string) {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX) && !k.startsWith(`${PREFIX}${userId}:`)) localStorage.removeItem(k);
+  } catch {}
+}
+
+/** Removes every draft backup in this browser (logout). */
 export function clearAllBackups() {
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) localStorage.removeItem(k);

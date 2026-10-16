@@ -69,8 +69,9 @@ export async function POST(req: Request, ctx: RouteContext<"/site-render/[brand]
   const route = (path ?? []).join("/");
   if (route === "lpb-e") {
     // Analytics beacon (sendBeacon posts text/plain to avoid a CORS preflight).
-    const text = await readBodyLimited(req, 32_000);
-    if (text === null) return new Response(null, { status: 413 });
+    const read = await readBodyLimited(req, 32_000);
+    if ("error" in read) return new Response(null, { status: read.error });
+    const text = read.text;
     let body: unknown;
     try {
       body = JSON.parse(text);
@@ -84,8 +85,9 @@ export async function POST(req: Request, ctx: RouteContext<"/site-render/[brand]
 
   const isJson = (req.headers.get("content-type") ?? "").includes("application/json");
   // A lead form is a few short fields: cap the body before parsing it.
-  const raw = await readBodyLimited(req, 16_000);
-  if (raw === null) return new Response("Payload too large", { status: 413 });
+  const read = await readBodyLimited(req, 16_000);
+  if ("error" in read) return new Response(read.error === 413 ? "Payload too large" : "Bad request", { status: read.error });
+  const raw = read.text;
   let body: FormData | Record<string, unknown>;
   try {
     if (isJson) {

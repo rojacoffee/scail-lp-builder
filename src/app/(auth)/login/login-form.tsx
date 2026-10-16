@@ -1,17 +1,14 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState } from "react";
 import { Loader2 } from "lucide-react";
 import { loginAction, type FormState } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { clearAllBackups } from "@/lib/client/draft-backup";
 
 export function LoginForm({ next }: { next?: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(loginAction, undefined);
-  // Reaching the login page means no one is signed in here: drop any leftover draft backups.
-  useEffect(clearAllBackups, []);
   return (
     <form action={action} className="space-y-4">
       {next ? <input type="hidden" name="next" value={next} /> : null}

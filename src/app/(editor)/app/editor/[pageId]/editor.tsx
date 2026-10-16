@@ -1,6 +1,6 @@
 "use client";
 
-import { clearBackup, readBackup, writeBackup, type Backup } from "@/lib/client/draft-backup";
+import { clearBackup, clearOtherUsersBackups, readBackup, writeBackup, type Backup } from "@/lib/client/draft-backup";
 import "@puckeditor/core/puck.css";
 import { Puck, useGetPuck, type Data } from "@puckeditor/core";
 import Link from "next/link";
@@ -124,13 +124,13 @@ export function Editor({
       // Local crash backup only; the server draft is untouched until "Simpan draft".
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => {
-        try {
-          writeBackup(userId, page.id, { revision: revision.current, at: Date.now(), data });
-        } catch {}
+        writeBackup(userId, page.id, { revision: revision.current, at: Date.now(), data });
       }, BACKUP_MS);
     },
     [page.id, userId],
   );
+
+  useEffect(() => clearOtherUsersBackups(userId), [userId]);
 
   // Offer to restore edits left unsaved in this browser (same draft revision only).
   useEffect(() => {
