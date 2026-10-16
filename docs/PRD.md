@@ -1050,6 +1050,17 @@ Semua route dashboard berada di host `lp.scail.id` dan membutuhkan sesi, kecuali
 | **4. Optimasi** | Heatmap internal di editor, A/B + Smart Split, Page Flow, onboarding wizard | Satu A/B test pilot berjalan sampai ada pemenang |
 | **5. AI** | AI optimizer via 9router | Rekomendasi bisa diterapkan sebagai draft baru |
 
+### Backlog: AI pembuat LP (disetujui 2026-10-17, belum dikerjakan)
+
+| Urutan | Fitur | Catatan |
+|---|---|---|
+| B1 | **Prompt → LP.** User menulis brief, AI (9router `cx/gpt-6-astra`) menyusun draft halaman dari block yang ada, memilih gambar dari library brand (model membaca gambar) | Hasil selalu draft, tidak langsung live |
+| B2 | **Banner AI dari foto asli.** Edit gambar lewat Responses API + alat `image_generation` (mode edit) di 9router/Codex, tanpa biaya per gambar (kuota langganan ChatGPT). Batas harian per brand. Cadangan: banner dari template (foto + teks) yang 100% akurat | Endpoint `/images/generations` dengan gambar referensi DILARANG: hasil tes mengabaikan referensi dan memunculkan merek lain. `cx/gpt-image-1` tidak didukung lewat Codex |
+| B3 | **Import produk dari link Shopee.** Nama, harga, foto masuk ke library dan grid produk lewat browser otomatis | Shopee memakai anti-bot, harus ada cadangan upload manual |
+| B4 | **Koneksi Instagram resmi** (Instagram Graph API, akun bisnis yang terhubung ke Meta Scail) untuk menarik foto feed | Scraping IG tidak dipakai |
+
+Backlog lain: mode domain CNAME (perlu kartu untuk Cloudflare for SaaS), R2, goal "halaman terima kasih dilihat", template per industri, Page Flow kanvas.
+
 ---
 
 ## 12. Rencana pilot
