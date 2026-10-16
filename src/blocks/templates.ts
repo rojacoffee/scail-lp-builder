@@ -89,4 +89,20 @@ export const TEMPLATES = [
       ],
     },
   },
+  {
+    key: "lead",
+    name: "Form Lead",
+    objective: "OTHER" as const,
+    description: "Banner, poin keunggulan, dan form singkat (nama + WA) yang masuk ke inbox Lead.",
+    sortOrder: 4,
+    data: {
+      root: { props: { ...DEFAULT_ROOT, pageBg: "#f4f6f8" } },
+      content: [
+        b("Image", { alt: "Banner utama", eager: true }),
+        b("Heading", { text: "Daftar sekarang, kuota terbatas", level: "h1", size: 26 }),
+        b("Text", { text: "**Gratis konsultasi** untuk pendaftar minggu ini.\nIsi form di bawah, tim kami hubungi lewat WhatsApp." }),
+        b("LeadForm", { title: "Isi data kamu", subtitle: "Cuma butuh 10 detik." }),
+      ],
+    },
+  },
 ];

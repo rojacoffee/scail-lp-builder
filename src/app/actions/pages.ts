@@ -9,6 +9,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { slugify, validatePageSlug } from "@/lib/pages";
 import { invalidateBrandCache } from "@/lib/site";
 import { EMPTY_PAGE } from "@/lib/page-data";
+import { normalizeWaNumber } from "@/blocks/action";
 import type { Prisma } from "@/generated/prisma/client";
 
 export type PageFormState = { error?: string } | undefined;
@@ -36,7 +37,37 @@ const CreateSchema = z.object({
   title: z.string().trim().min(2, "Judul minimal 2 karakter.").max(120),
   slug: z.string().trim().toLowerCase().max(80).optional(),
   templateId: z.string().optional(),
+  // Wizard quick-fill (all optional).
+  mainUrl: z.string().trim().max(500).regex(/^https?:\/\/\S+$/, "Link toko harus diawali https://").optional(),
+  waNumber: z.string().trim().max(20).optional(),
+  defaultEvent: z.enum(["", "ViewContent", "AddToWishlist", "AddToCart", "InitiateCheckout"]).optional(),
 });
+
+// Buttons that point somewhere else than the main store keep an empty link.
+const OTHER_STORE_ICONS = new Set(["tokopedia", "tiktok", "instagram", "globe", "pin", "phone"]);
+
+/** Fill template buttons from the wizard: main store link and default pixel event. */
+function quickFill(data: unknown, opts: { mainUrl?: string; event?: string }): unknown {
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (!node || typeof node !== "object") return node;
+    const obj = { ...(node as Record<string, unknown>) };
+    for (const [k, v] of Object.entries(obj)) obj[k] = walk(v);
+    const action = obj.action as Record<string, unknown> | undefined;
+    if (action && typeof action === "object" && "metaEvent" in action) {
+      const a = { ...action };
+      if (a.type === "url") {
+        if (opts.mainUrl && !String(a.url ?? "").trim() && !OTHER_STORE_ICONS.has(String(obj.icon ?? ""))) a.url = opts.mainUrl;
+        if (opts.event) a.metaEvent = opts.event;
+      } else if (a.type === "whatsapp" && opts.event) {
+        a.metaEvent = "Contact";
+      }
+      obj.action = a;
+    }
+    return obj;
+  };
+  return walk(data);
+}
 
 export async function createPageAction(_prev: PageFormState, formData: FormData): Promise<PageFormState> {
   const parsed = CreateSchema.safeParse({
@@ -44,9 +75,12 @@ export async function createPageAction(_prev: PageFormState, formData: FormData)
     title: formData.get("title"),
     slug: formData.get("slug") || undefined,
     templateId: formData.get("templateId") || undefined,
+    mainUrl: formData.get("mainUrl") || undefined,
+    waNumber: formData.get("waNumber") || undefined,
+    defaultEvent: formData.get("defaultEvent") ?? undefined,
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
-  const { brandId, title, templateId } = parsed.data;
+  const { brandId, title, templateId, mainUrl, waNumber, defaultEvent } = parsed.data;
   const user = await getUserForBrand(brandId);
   if (!user) return { error: "Tidak diizinkan." };
 
@@ -61,9 +95,16 @@ export async function createPageAction(_prev: PageFormState, formData: FormData)
     if (!template) return { error: "Template tidak ditemukan." };
     const t = template.data as { root?: { props?: Record<string, unknown> } };
     data = reId({ ...t, root: { ...(t.root ?? {}), props: { ...(t.root?.props ?? {}), title } } });
+    // Links are stored as typed; buttons turn marketplace links into app links at render time.
+    data = quickFill(data, { mainUrl, event: defaultEvent || undefined });
   }
 
   const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId } });
+  // The wizard's WhatsApp number becomes the brand default when none is set yet.
+  if (waNumber && !brand.defaultWaNumber) {
+    const n = normalizeWaNumber(waNumber);
+    if (n.length >= 9 && n.length <= 15) await prisma.brand.update({ where: { id: brandId }, data: { defaultWaNumber: n } });
+  }
   const page = await prisma.page.create({
     data: { brandId, title, slug, draftData: data as Prisma.InputJsonValue, updatedById: user.id },
   });
