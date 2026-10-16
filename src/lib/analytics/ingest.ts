@@ -5,6 +5,8 @@ import { rateLimit } from "@/lib/rate-limit";
 import { resolveCustomHost } from "@/lib/domains";
 import { EVENT_TYPES, insertEvents, type EventRow } from "./store";
 import { sendCapi } from "@/lib/capi";
+import { ctaEventFromPage } from "@/lib/page-data";
+import type { PageData } from "@/blocks/render";
 
 const short = (n: number) => z.string().max(n).optional();
 
@@ -31,11 +33,12 @@ const BatchSchema = z.object({
         y: z.number().min(0).max(1).optional(),
         /** ms since the event happened, so batched events keep their time. */
         o: z.number().int().min(0).max(10 * 60_000).optional(),
-        /** CTA with a Meta event: pixel eventID, event name, custom flag, value, content name. */
-        i: short(80),
-        m: z.string().regex(/^[A-Za-z0-9_]{1,50}$/).optional(),
+        /** Pixel eventID of a CTA click; the event itself is resolved server-side. */
+        i: z.string().regex(/^[A-Za-z0-9._-]{1,80}$/).optional(),
+        // Sent by the runtime for convenience but ignored: the server reads them from the published page.
+        m: short(60),
         mc: z.boolean().optional(),
-        cv: z.number().min(0).max(1e12).optional(),
+        cv: z.number().optional(),
         cn: short(120),
       }),
     )
@@ -48,8 +51,9 @@ const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|preview|headless|ligh
 export async function ingestBatch(site: string, req: Request, body: unknown): Promise<{ status: number }> {
   const ua = req.headers.get("user-agent") ?? "";
   if (!ua || BOT_UA.test(ua)) return { status: 204 };
-  const ip = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || "unknown";
-  if (!rateLimit(`ev-ip:${ip}`, 120, 60_000).ok) return { status: 429 };
+  // The app listens on 127.0.0.1 behind Cloudflare Tunnel, so cf-connecting-ip is set by Cloudflare.
+  const ip = req.headers.get("cf-connecting-ip") || null;
+  if (!rateLimit(`ev-ip:${ip ?? "unknown"}`, 120, 60_000).ok) return { status: 429 };
 
   const parsed = BatchSchema.safeParse(body);
   if (!parsed.success) return { status: 400 };
@@ -95,25 +99,33 @@ export async function ingestBatch(site: string, req: Request, body: unknown): Pr
   }));
   await insertEvents(rows);
 
-  // Server-side copies of CTA pixel events, deduplicated by eventID.
-  const capi = b.e.filter((e) => e.t === "cta" && e.m && e.i);
-  if (capi.length) {
-    sendCapi(
-      page.brandId,
-      capi.map((e) => ({
-        name: e.m!,
-        id: e.i!,
-        time: new Date(now - (e.o ?? 0)),
-        url: b.url ?? null,
-        ip: req.headers.get("cf-connecting-ip"),
-        ua,
-        fbp: b.fbp ?? null,
-        fbc: b.fbc ?? null,
-        visitorId: b.vid,
-        value: e.cv ?? null,
-        contentName: e.cn ?? null,
-      })),
-    );
+  // Server-side copies of CTA pixel events, deduplicated by eventID. Event name,
+  // value and content come from the published page, never from the payload.
+  const candidates = b.e.filter((e) => e.t === "cta" && e.i && e.b && e.l);
+  if (candidates.length && page.publishedVersionId && rateLimit(`capi-vid:${b.vid}`, 20, 10 * 60_000).ok) {
+    const data = await publishedData(page.publishedVersionId);
+    const events = candidates.flatMap((e) => {
+      const ev = data ? ctaEventFromPage(data, e.b!, e.l!) : null;
+      return ev
+        ? [{ name: ev.name, id: e.i!, time: new Date(now - (e.o ?? 0)), url: b.url ?? null, ip, ua, fbp: b.fbp ?? null, fbc: b.fbc ?? null, visitorId: b.vid, value: ev.value, contentName: ev.contentName }]
+        : [];
+    });
+    if (events.length) sendCapi(page.brandId, events);
   }
   return { status: 204 };
+}
+
+// Published versions never change, so their data can be cached per process.
+const g = globalThis as unknown as { __lpbVersionCache?: Map<string, PageData> };
+const versionCache = (g.__lpbVersionCache ??= new Map());
+
+async function publishedData(versionId: string): Promise<PageData | null> {
+  const hit = versionCache.get(versionId);
+  if (hit) return hit;
+  const v = await prisma.pageVersion.findUnique({ where: { id: versionId }, select: { data: true } });
+  if (!v) return null;
+  const data = v.data as unknown as PageData;
+  if (versionCache.size > 200) versionCache.delete(versionCache.keys().next().value!);
+  versionCache.set(versionId, data);
+  return data;
 }

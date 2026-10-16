@@ -136,3 +136,53 @@ export function clickInventory(data: PageData, brandHasPixel: boolean, defaultWa
   });
   return rows;
 }
+
+export type ServerCtaEvent = { name: string; custom: boolean; value: number | null; contentName: string | null };
+
+/**
+ * The Meta event a CTA fires, as defined in the published page, found by block
+ * id and analytics label. Clients cannot choose the event, value or name sent
+ * to the Conversions API; unknown CTAs resolve to null.
+ */
+export function ctaEventFromPage(data: PageData, blockId: string, label: string): ServerCtaEvent | null {
+  let found: ServerCtaEvent | null = null;
+  const consider = (raw: unknown, fallbackLabel: string, contentFallback?: string) => {
+    if (found) return;
+    const a = withActionDefaults(raw as never);
+    if (a.type === "none") return;
+    const l = (a.trackingLabel || fallbackLabel || "button").slice(0, 80);
+    if (l !== label) return;
+    const custom = a.metaEvent === "custom";
+    const name = custom ? a.metaCustomEvent.trim() : a.metaEvent;
+    if (!name || !/^[A-Za-z0-9_]{1,50}$/.test(name)) return;
+    found = {
+      name,
+      custom,
+      value: a.value != null && !Number.isNaN(a.value) ? a.value : null,
+      contentName: (a.contentName || contentFallback || "").trim() || null,
+    };
+  };
+  walkBlocks(data, (block) => {
+    if (found || String(block.props.id ?? "") !== blockId) return;
+    const p = block.props as Record<string, unknown>;
+    switch (block.type) {
+      case "Button":
+      case "StickyCta":
+        consider(p.action, String(p.label ?? ""));
+        break;
+      case "ButtonStack":
+        for (const b of (p.buttons as Record<string, unknown>[] | undefined) ?? []) consider(b.action, String(b.label ?? ""));
+        break;
+      case "ProductGrid": {
+        const btn = (p.button ?? {}) as Record<string, unknown>;
+        for (const item of (p.products as Record<string, unknown>[] | undefined) ?? [])
+          consider(item.action, String(item.buttonLabel || btn.label || "Beli"), String(item.name ?? ""));
+        break;
+      }
+      case "Image":
+        if (p.clickable) consider(p.action, String(p.alt || "gambar"));
+        break;
+    }
+  });
+  return found;
+}

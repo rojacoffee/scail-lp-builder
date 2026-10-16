@@ -12,6 +12,8 @@ export type AnalyticsFilters = {
   device: "m" | "t" | "d" | null;
 };
 
+const MAX_RANGE_DAYS = 366;
+
 /** WIB calendar date, `offsetDays` before today. */
 export function wibDate(offsetDays = 0): string {
   return new Date(Date.now() + 7 * 3600_000 - offsetDays * 86400_000).toISOString().slice(0, 10);
@@ -19,13 +21,20 @@ export function wibDate(offsetDays = 0): string {
 
 export function readAnalyticsFilters(sp: Record<string, string | string[] | undefined>, defaultDays = 7): AnalyticsFilters {
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
-  const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
-  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-  const start = new Date(Date.now() + 7 * 3600_000 - (defaultDays - 1) * 86400_000).toISOString().slice(0, 10);
+  // A real calendar date (2026-02-30 is rejected because it does not round-trip).
+  const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+  const today = wibDate(0);
+  const start = wibDate(defaultDays - 1);
   const device = one("device");
+  let from = isDate(one("from")) ? one("from") : start;
+  let to = isDate(one("to")) ? one("to") : today;
+  if (from > to) [from, to] = [to, from];
+  // Cap the range so a crafted URL cannot make the day loop or queries unbounded.
+  const maxFrom = new Date(new Date(`${to}T00:00:00Z`).getTime() - (MAX_RANGE_DAYS - 1) * 86400_000).toISOString().slice(0, 10);
+  if (from < maxFrom) from = maxFrom;
   return {
-    from: isDate(one("from")) ? one("from") : start,
-    to: isDate(one("to")) ? one("to") : today,
+    from,
+    to,
     version: one("version").slice(0, 40) || null,
     source: one("source").slice(0, 100) || null,
     device: device === "m" || device === "t" || device === "d" ? device : null,
