@@ -72,16 +72,22 @@ export async function saveLeadNotifyAction(brandId: string, raw: string): Promis
   const existing = await prisma.notifyRecipient.findMany({ where: { brandId } });
   await prisma.notifyRecipient.deleteMany({ where: { brandId, email: { notIn: emails } } });
   const fresh = emails.filter((e) => !existing.some((x) => x.email === e));
-  if (fresh.length && !rateLimit(`notify-confirm:${brandId}`, 10, 60 * 60_000).ok) return { error: "Terlalu banyak email konfirmasi. Coba lagi nanti." };
 
   let failed = 0;
+  let limited = 0;
   for (const email of fresh) {
+    // Charged per email sent: per brand, and per address across all brands (so remove/re-add cannot resend).
+    if (!rateLimit(`notify-confirm:${brandId}`, 10, 60 * 60_000).ok || !rateLimit(`notify-addr:${email}`, 3, 24 * 60 * 60_000).ok) {
+      limited++;
+      continue;
+    }
     const token = randomBytes(24).toString("base64url");
     await prisma.notifyRecipient.create({ data: { brandId, email, tokenHash: createHash("sha256").update(token).digest("hex") } });
     if (!(await sendRecipientConfirmation(email, brand.name, token)).ok) failed++;
   }
   await writeAuditLog({ userId: user.id, brandId, action: "lead.notify_emails", meta: { count: emails.length, added: fresh.length } });
   revalidatePath(`/app/b/${brand.slug}/leads`);
+  if (limited) return { error: `${limited} alamat belum dikirimi konfirmasi karena batas pengiriman. Coba lagi besok.` };
   if (failed) return { error: `${failed} email konfirmasi gagal terkirim. Coba simpan ulang.` };
   if (!emails.length) return { ok: "Notifikasi email dimatikan." };
   return { ok: fresh.length ? `Email konfirmasi dikirim ke ${fresh.length} alamat baru. Notifikasi aktif setelah dikonfirmasi.` : "Tersimpan." };
