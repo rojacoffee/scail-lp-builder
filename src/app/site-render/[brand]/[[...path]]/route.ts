@@ -1,11 +1,40 @@
-import { renderPublishedPage } from "@/lib/site";
+import { renderPublishedPage, resolveSite } from "@/lib/site";
+import { prisma } from "@/lib/prisma";
+import { experimentCookie, experimentResult, pickVariant, runningExperiments } from "@/lib/experiments";
 import { readSubmission, submitLead } from "@/lib/leads";
 import { ingestBatch } from "@/lib/analytics/ingest";
 import { clientIp } from "@/lib/request-ip";
 import { escapeHtml } from "@/lib/html";
 
 // Reached only through proxy.ts rewrites from brand hosts ({brand}.scail.id).
-export async function GET(_req: Request, ctx: RouteContext<"/site-render/[brand]/[[...path]]">) {
+/** If the URL is the entry of a running A/B test, choose (or recall) the visitor's variant. */
+async function experimentVariant(req: Request, site: string, segments: string[]) {
+  if (segments.length > 1) return null;
+  const resolved = await resolveSite(site);
+  if (!resolved) return null;
+  const brand = await prisma.brand.findUnique({ where: { slug: resolved.brandSlug }, select: { id: true, homePageId: true } });
+  if (!brand) return null;
+  const experiments = await runningExperiments(brand.id);
+  if (experiments.length === 0) return null;
+
+  const entryPageId =
+    segments.length === 0
+      ? ((resolved.customHost ? resolved.customHost.homePageId ?? brand.homePageId : brand.homePageId) ?? null)
+      : ((await prisma.page.findUnique({ where: { brandId_slug: { brandId: brand.id, slug: segments[0] } }, select: { id: true } }))?.id ?? null);
+  const exp = experiments.find((e) => e.controlPageId === entryPageId && e.variants.length >= 2);
+  if (!exp) return null;
+
+  const cookieName = experimentCookie(exp.id);
+  const existing = (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${cookieName}=([^;]+)`))?.[1];
+  const kept = exp.variants.find((v) => v.id === existing);
+  if (kept) return { pageId: kept.pageId, setCookie: null };
+  const { allocation } = await experimentResult(exp);
+  const variantId = pickVariant(allocation);
+  const variant = exp.variants.find((v) => v.id === variantId) ?? exp.variants[0];
+  return { pageId: variant.pageId, setCookie: `${cookieName}=${variant.id}; Path=/; Max-Age=${60 * 60 * 24 * 30}; SameSite=Lax; Secure` };
+}
+
+export async function GET(req: Request, ctx: RouteContext<"/site-render/[brand]/[[...path]]">) {
   const { brand, path } = await ctx.params;
   const segments = (path ?? []).map((s) => decodeURIComponent(s).toLowerCase());
 
@@ -13,15 +42,21 @@ export async function GET(_req: Request, ctx: RouteContext<"/site-render/[brand]
     return new Response(`User-agent: *\nAllow: /\n`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
   }
 
-  const { html, status } = await renderPublishedPage(brand.toLowerCase(), segments);
-  return new Response(html, {
-    status,
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      // Cloudflare edge cache; publish purges it (PRD §6.4). Browsers revalidate.
-      "Cache-Control": status === 200 ? "public, max-age=0, s-maxage=300, stale-while-revalidate=60" : "public, max-age=0, s-maxage=30",
-    },
-  });
+  const site = brand.toLowerCase();
+  const variant = await experimentVariant(req, site, segments);
+  const { html, status } = await renderPublishedPage(site, segments, variant?.pageId);
+  const headers: Record<string, string> = {
+    "Content-Type": "text/html; charset=utf-8",
+    // Cloudflare edge cache; publish purges it (PRD §6.4). A/B entry URLs differ
+    // per visitor, so they are never cached at the edge.
+    "Cache-Control": variant
+      ? "private, no-store"
+      : status === 200
+        ? "public, max-age=0, s-maxage=300, stale-while-revalidate=60"
+        : "public, max-age=0, s-maxage=30",
+  };
+  if (variant?.setCookie) headers["Set-Cookie"] = variant.setCookie;
+  return new Response(html, { status, headers });
 }
 
 // Lead form submissions: POST /lpb-lead on a brand host (PRD §7.5).

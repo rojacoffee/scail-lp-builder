@@ -10,6 +10,7 @@ export function BrandTabs({ slug }: { slug: string }) {
   const tabs = [
     { href: base, label: "Halaman", match: (p: string) => p === base || p.startsWith(`${base}/new`) || (p.startsWith(`${base}/pages/`) && !/\/(analytics|heatmap)$/.test(p)) },
     { href: `${base}/analytics`, label: "Analytics", match: (p: string) => p.startsWith(`${base}/analytics`) || /\/(analytics|heatmap)$/.test(p) },
+    { href: `${base}/experiments`, label: "A/B test", match: (p: string) => p.startsWith(`${base}/experiments`) },
     { href: `${base}/leads`, label: "Lead", match: (p: string) => p.startsWith(`${base}/leads`) },
     { href: `${base}/tracking`, label: "Pixel & kode", match: (p: string) => p.startsWith(`${base}/tracking`) },
     { href: `${base}/domains`, label: "Domain", match: (p: string) => p.startsWith(`${base}/domains`) },

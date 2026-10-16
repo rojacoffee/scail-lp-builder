@@ -67,6 +67,17 @@ enum DomainStatus {
   REMOVED
 }
 
+enum ExperimentMode {
+  FIXED
+  SMART
+}
+
+enum ExperimentStatus {
+  DRAFT
+  RUNNING
+  STOPPED
+}
+
 enum LeadStatus {
   NEW
   CONTACTED
@@ -135,6 +146,7 @@ model Brand {
   domains     Domain[]
   zones       ZoneOwner[]
   notifyRecipients NotifyRecipient[]
+  experiments Experiment[]
 }
 
 model Membership {
@@ -190,6 +202,8 @@ model Page {
   customCodes      CustomCode[]
   leads            Lead[]
   domainHomes      Domain[]
+  variants         ExperimentVariant[]
+  controlOf        Experiment[]        @relation("ExperimentControl")
 
   @@unique([brandId, slug])
   @@index([brandId, status])
@@ -378,4 +392,41 @@ model NotifyRecipient {
   brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
 
   @@unique([brandId, email])
+}
+
+/// A/B test on one entry URL (the control page's address). PRD FR-28.
+model Experiment {
+  id            String           @id @default(cuid())
+  brandId       String
+  name          String
+  controlPageId String
+  /// "cta" (any CTA click), "cta:<label>" (one button), or "lead".
+  goal          String           @default("cta")
+  mode          ExperimentMode   @default(SMART)
+  status        ExperimentStatus @default(DRAFT)
+  winnerPageId  String?
+  startedAt     DateTime?
+  stoppedAt     DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  brand    Brand               @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  control  Page                @relation("ExperimentControl", fields: [controlPageId], references: [id], onDelete: Cascade)
+  variants ExperimentVariant[]
+
+  @@index([brandId, status])
+}
+
+model ExperimentVariant {
+  id           String @id @default(cuid())
+  experimentId String
+  pageId       String
+  label        String
+  /// Traffic share for FIXED mode (relative weights).
+  weight       Int    @default(50)
+
+  experiment Experiment @relation(fields: [experimentId], references: [id], onDelete: Cascade)
+  page       Page       @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([experimentId, pageId])
 }

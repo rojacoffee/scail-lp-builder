@@ -66,22 +66,24 @@ function absolute(url: string, origin: string): string {
   return /^https?:\/\//.test(url) ? url : `${origin}${url}`;
 }
 
-/** Serve a page for a brand subdomain or, when `site` contains a dot, a custom domain. */
-export async function renderPublishedPage(site: string, path: string[]): Promise<CacheEntry> {
-  let brandSlug = site;
-  let customHost: { hostname: string; homePageId: string | null } | null = null;
-  if (site.includes(".")) {
-    const resolved = await resolveCustomHost(site);
-    if (!resolved) return notFoundPage();
-    brandSlug = resolved.brandSlug;
-    customHost = { hostname: site, homePageId: resolved.homePageId };
-  }
+/** Brand subdomain or, when `site` contains a dot, an active custom domain. */
+export async function resolveSite(site: string): Promise<{ brandSlug: string; customHost: { hostname: string; homePageId: string | null } | null } | null> {
+  if (!site.includes(".")) return { brandSlug: site, customHost: null };
+  const resolved = await resolveCustomHost(site);
+  return resolved ? { brandSlug: resolved.brandSlug, customHost: { hostname: site, homePageId: resolved.homePageId } } : null;
+}
+
+/** Serve a page for a site. `forcePageId` serves another page at this URL (A/B variants). */
+export async function renderPublishedPage(site: string, path: string[], forcePageId?: string): Promise<CacheEntry> {
+  const resolved = await resolveSite(site);
+  if (!resolved) return notFoundPage();
+  const { brandSlug, customHost } = resolved;
   // Keys start with the brand slug so invalidateBrandCache covers custom hosts too.
-  const key = `${brandSlug}|${customHost?.hostname ?? ""}|${path.join("/")}`;
+  const key = `${brandSlug}|${customHost?.hostname ?? ""}|${path.join("/")}|${forcePageId ?? ""}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
-  const entry = await buildPage(brandSlug, path, customHost);
+  const entry = await buildPage(brandSlug, path, customHost, forcePageId);
   if (cache.size >= MAX_ENTRIES) cache.delete(cache.keys().next().value!);
   cache.set(key, entry);
   return entry;
@@ -91,6 +93,7 @@ async function buildPage(
   brandSlug: string,
   path: string[],
   customHost: { hostname: string; homePageId: string | null } | null,
+  forcePageId?: string,
 ): Promise<CacheEntry> {
   const brand = await prisma.brand.findUnique({
     where: { slug: brandSlug },
@@ -101,8 +104,9 @@ async function buildPage(
   // Pages live at one level: /{slug}. The bare host serves the brand home page.
   if (path.length > 1) return notFoundPage();
   const page = await prisma.page.findFirst({
-    where:
-      path.length === 0
+    where: forcePageId
+      ? { id: forcePageId, brandId: brand.id }
+      : path.length === 0
         ? { id: (customHost ? customHost.homePageId ?? brand.homePageId : brand.homePageId) ?? "__none__", brandId: brand.id }
         : { brandId: brand.id, slug: path[0] },
     include: { publishedVersion: true },
@@ -137,9 +141,9 @@ async function buildPage(
 
   const title = root.title || page.title;
   const homeId = customHost ? customHost.homePageId ?? brand.homePageId : brand.homePageId;
-  const canonical = customHost
-    ? `https://${customHost.hostname}/${page.id === homeId ? "" : page.slug}`
-    : brandPageUrl(brand.slug, page.id === brand.homePageId ? null : page.slug);
+  // A/B variants are served at the entry URL, so that URL is canonical.
+  const entrySlug = forcePageId ? (path.length === 0 ? null : path[0]) : page.id === homeId ? null : page.slug;
+  const canonical = customHost ? `https://${customHost.hostname}/${entrySlug ?? ""}` : brandPageUrl(brand.slug, entrySlug);
   // Origin comes from configuration, never from request headers, because the HTML is cached.
   const origin = new URL(canonical).origin;
   const font = googleFontHref(root.font);
