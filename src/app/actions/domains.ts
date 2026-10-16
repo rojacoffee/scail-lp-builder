@@ -33,6 +33,8 @@ export async function addDomainAction(_prev: DomainState, formData: FormData): P
   if (homePageId && !(await prisma.page.findFirst({ where: { id: homePageId, brandId } }))) return { error: "Halaman tidak valid." };
 
   const mode = formData.get("mode") === "cname" ? "cname" : "ns";
+  // CNAME mode needs Cloudflare for SaaS on scail.id (backlog until enabled).
+  if (mode === "cname" && process.env.SAAS_ENABLED !== "true") return { error: "Mode CNAME belum tersedia. Pakai mode nameserver." };
   const hostname = String(formData.get("hostname") ?? "");
   const res =
     mode === "cname"

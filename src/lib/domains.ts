@@ -11,7 +11,7 @@ import { cf, cloudflareConfigured } from "@/lib/cloudflare";
 // subdomain) at the tunnel. Universal SSL covers the zone automatically.
 
 export const TUNNEL_TARGET = `${process.env.CLOUDFLARE_TUNNEL_ID ?? "f215548a-3480-461e-8a29-a8a171f47de4"}.cfargotunnel.com`;
-const MAX_DOMAINS_PER_BRAND = 5;
+const MAX_DOMAINS_PER_BRAND = 1;
 
 export type ZoneRecord = { id: string; type: string; name: string; content: string; proxied: boolean; priority?: number };
 
@@ -74,7 +74,7 @@ export async function addDomain(brandId: string, input: string, homePageId: stri
 
   if (await prisma.domain.findUnique({ where: { hostname: n.hostname } })) return { error: "Domain ini sudah terdaftar." };
   const count = await prisma.domain.count({ where: { brandId, status: { not: "REMOVED" } } });
-  if (count >= MAX_DOMAINS_PER_BRAND) return { error: `Maksimal ${MAX_DOMAINS_PER_BRAND} domain per brand.` };
+  if (count >= MAX_DOMAINS_PER_BRAND) return { error: "Satu brand hanya memakai 1 domain. Lepas domain yang lama dulu kalau mau ganti." };
 
   // Zone ownership is permanent per brand: an active zone is never handed to another brand.
   let owner = await prisma.zoneOwner.findUnique({ where: { zoneName: n.zoneName } });
@@ -314,7 +314,7 @@ export async function addSaasDomain(brandId: string, input: string, homePageId: 
   }
   if (await prisma.domain.findUnique({ where: { hostname: n.hostname } })) return { error: "Domain ini sudah terdaftar." };
   const count = await prisma.domain.count({ where: { brandId, status: { not: "REMOVED" } } });
-  if (count >= MAX_DOMAINS_PER_BRAND) return { error: `Maksimal ${MAX_DOMAINS_PER_BRAND} domain per brand.` };
+  if (count >= MAX_DOMAINS_PER_BRAND) return { error: "Satu brand hanya memakai 1 domain. Lepas domain yang lama dulu kalau mau ganti." };
   const owner = await prisma.zoneOwner.findUnique({ where: { zoneName: n.zoneName } });
   if (owner && owner.brandId !== brandId) return { error: "Domain ini sudah dipakai brand lain. Hubungi admin Scail kalau ini domain milikmu." };
 

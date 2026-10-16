@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DomainGuide } from "./domain-guide";
 
 type PageOpt = { id: string; title: string; slug: string };
 type Rec = { id: string; type: string; name: string; content: string; proxied: boolean; priority?: number };
@@ -45,7 +46,7 @@ function report(res: DomainState) {
   else if (res?.ok) toast.success(res.ok);
 }
 
-export function AddDomainForm({ brandId, pages }: { brandId: string; pages: PageOpt[] }) {
+export function AddDomainForm({ brandId, pages, saasEnabled }: { brandId: string; pages: PageOpt[]; saasEnabled: boolean }) {
   const [state, action, pending] = useActionState<DomainState, FormData>(addDomainAction, undefined);
   const [mode, setMode] = useState<"ns" | "cname">("ns");
   return (
@@ -56,7 +57,7 @@ export function AddDomainForm({ brandId, pages }: { brandId: string; pages: Page
         {(
           [
             ["ns", "Ganti nameserver", "Untuk domain utama atau subdomain. DNS domain pindah ke Cloudflare Scail (record lama disalin)."],
-            ["cname", "Tambah CNAME", "Khusus subdomain. DNS tetap di provider lama, cukup tambah satu record."],
+            ["cname", saasEnabled ? "Tambah CNAME" : "Tambah CNAME (segera)", "Khusus subdomain. DNS tetap di provider lama, cukup tambah satu record."],
           ] as const
         ).map(([value, title, desc]) => (
           <button
@@ -72,6 +73,10 @@ export function AddDomainForm({ brandId, pages }: { brandId: string; pages: Page
           </button>
         ))}
       </div>
+      <DomainGuide mode={mode} />
+      {mode === "cname" && !saasEnabled ? (
+        <p className="rounded-md bg-warning/15 px-3 py-2 text-sm text-ink">Mode CNAME belum aktif. Untuk sekarang pakai mode nameserver.</p>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="hostname">Domain</Label>
@@ -104,7 +109,7 @@ export function AddDomainForm({ brandId, pages }: { brandId: string; pages: Page
       </p>
       {state?.error ? <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{state.error}</p> : null}
       {state?.ok ? <p className="rounded-md bg-success/10 px-3 py-2 text-sm text-ink">{state.ok}</p> : null}
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" disabled={pending || (mode === "cname" && !saasEnabled)}>
         {pending ? <Loader2 className="size-4 animate-spin" /> : null}
         {pending ? "Menyiapkan di Cloudflare…" : "Tambah domain"}
       </Button>

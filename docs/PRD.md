@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Versi | 1.2 (draft) |
+| Versi | 1.3 |
 | Tanggal | 15 Oktober 2026 |
 | Status | Design phase, belum ada kode |
 | Pemilik | Scail (scail.id) |
@@ -1095,6 +1095,9 @@ Langkah migrasi Niera:
 | Path migrasi | Path lama dipertahankan (`/order-niera`) agar iklan berjalan tidak putus |
 | Pixel | Saat ini hanya Meta. Meta dan TikTok mendukung banyak Pixel ID per brand. Kode kustom bisa lebih dari satu (tombol +), untuk platform selain Meta/TikTok |
 | SEO | Halaman boleh diindeks secara default, `noindex` opsional per halaman |
+| Domain | Satu domain per brand (domain utama atau subdomain), mode nameserver. Mode CNAME (Cloudflare for SaaS) sudah dibangun tapi masuk backlog karena aktivasinya meminta metode pembayaran |
+| Storage | Gambar disimpan di disk VPS dan di-cache Cloudflare. R2 belum dipakai (tanpa biaya, tanpa kartu) |
+| Heatmap | Dibangun sendiri: data klik, scroll, rage/dead click dikumpulkan sejak Fase 3, overlay di editor Fase 4. Clarity tetap opsional |
 
 ## 15. Pertanyaan terbuka
 

@@ -28,10 +28,14 @@ export default async function DomainsPage({ params }: PageProps<"/app/b/[brandSl
           (domain utama atau subdomain) dengan mengganti nameserver, atau subdomain lewat satu record CNAME.
         </p>
       </div>
-      <section className="rounded-xl border bg-card p-5 md:p-6">
-        <h2 className="mb-4 font-semibold text-ink">Tambah domain</h2>
-        <AddDomainForm brandId={brand.id} pages={pages} />
-      </section>
+      {domains.length === 0 ? (
+        <section className="rounded-xl border bg-card p-5 md:p-6">
+          <h2 className="mb-4 font-semibold text-ink">Hubungkan domain</h2>
+          <AddDomainForm brandId={brand.id} pages={pages} saasEnabled={process.env.SAAS_ENABLED === "true"} />
+        </section>
+      ) : (
+        <p className="text-sm text-muted-foreground">Satu brand memakai satu domain. Lepas domain di bawah kalau mau menggantinya.</p>
+      )}
       {domains.map((d) => (
         <DomainCard
           key={d.id}
