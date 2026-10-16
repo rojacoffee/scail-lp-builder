@@ -2,30 +2,35 @@ import { describe, expect, it } from "vitest";
 import { loginRateLimit, loginSucceeded } from "@/lib/rate-limit";
 import { isCalendarDate } from "@/lib/dates";
 
-const fail = (ip: string, user: string) => loginRateLimit(ip, user).ok;
+const attempt = (ip: string, user: string, known = false) => loginRateLimit(ip, user, known).ok;
 
 describe("login throttle", () => {
   it("reserves each attempt at check time (parallel requests cannot slip through)", () => {
-    const results = Array.from({ length: 8 }, () => fail("198.51.100.1", "parallel"));
+    const results = Array.from({ length: 8 }, () => attempt("198.51.100.1", "parallel"));
     expect(results.filter(Boolean).length).toBe(5);
   });
-  it("caps unknown IPs per account at 10 attempts", () => {
+  it("caps unknown IPs per account at 20 attempts", () => {
     let allowed = 0;
-    for (let i = 0; i < 20; i++) if (fail(`10.0.${i}.1`, "target")) allowed++;
-    expect(allowed).toBe(10);
+    for (let i = 0; i < 30; i++) if (attempt(`10.0.${i}.1`, "target")) allowed++;
+    expect(allowed).toBe(20);
   });
-  it("lets an IP that signed in before through while the account is under attack", () => {
-    expect(loginRateLimit("192.0.2.5", "owner").ok).toBe(true);
-    loginSucceeded("192.0.2.5", "owner");
-    for (let i = 0; i < 20; i++) fail(`10.1.${i}.1`, "owner");
-    expect(loginRateLimit("10.1.99.1", "owner").ok).toBe(false);
-    expect(loginRateLimit("192.0.2.5", "owner").ok).toBe(true);
+  it("lets a known IP through while the account is under attack", () => {
+    for (let i = 0; i < 30; i++) attempt(`10.1.${i}.1`, "owner");
+    expect(attempt("10.1.99.1", "owner")).toBe(false);
+    expect(attempt("192.0.2.5", "owner", true)).toBe(true);
   });
-  it("a correct password gives the attempt back", () => {
-    for (let i = 0; i < 4; i++) fail("192.0.2.9", "typo");
-    expect(loginRateLimit("192.0.2.9", "typo").ok).toBe(true);
-    loginSucceeded("192.0.2.9", "typo");
-    for (let i = 0; i < 4; i++) expect(fail("192.0.2.9", "typo")).toBe(true);
+  it("a known-IP success does not lower the attackers' account counter", () => {
+    for (let i = 0; i < 20; i++) attempt(`10.2.${i}.1`, "acct");
+    const g = loginRateLimit("192.0.2.6", "acct", true);
+    loginSucceeded(g, "192.0.2.6", "acct");
+    expect(attempt("10.2.99.1", "acct")).toBe(false);
+  });
+  it("a correct password gives its own attempt back", () => {
+    for (let i = 0; i < 4; i++) attempt("192.0.2.9", "typo");
+    const g = loginRateLimit("192.0.2.9", "typo", false);
+    expect(g.ok).toBe(true);
+    loginSucceeded(g, "192.0.2.9", "typo");
+    for (let i = 0; i < 4; i++) expect(attempt("192.0.2.9", "typo")).toBe(true);
   });
 });
 

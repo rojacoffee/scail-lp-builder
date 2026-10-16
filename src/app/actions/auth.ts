@@ -32,7 +32,12 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   const { username, password, next } = parsed.data;
 
   const ip = clientIp(await headers());
-  const rl = loginRateLimit(ip, username);
+  // IPs this account signed in from in the last 30 days (from the audit log, so it survives restarts).
+  const knownIp = !!(await prisma.auditLog.findFirst({
+    where: { action: "login", user: { username }, createdAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60_000) }, meta: { path: ["ip"], equals: ip } },
+    select: { id: true },
+  }));
+  const rl = loginRateLimit(ip, username, knownIp);
   if (!rl.ok) {
     await writeAuditLog({ action: "login.rate_limited", targetType: "user", targetId: username, meta: { ip } });
     return { error: `Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil(rl.retryAfterMs / 60_000)} menit.` };
@@ -46,7 +51,7 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
     return { error: "Username atau password salah." };
   }
 
-  loginSucceeded(ip, username);
+  loginSucceeded(rl, ip, username);
   await createSession(user.id);
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await writeAuditLog({ userId: user.id, action: "login", targetType: "user", targetId: user.id, meta: { ip } });
