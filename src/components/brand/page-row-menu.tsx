@@ -6,10 +6,10 @@ import { usePathname } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import {
-  archivePageAction,
   duplicatePageAction,
   republishPageAction,
   setHomePageAction,
+  trashPageAction,
   unpublishPageAction,
   updatePageSettingsAction,
   type PageFormState,
@@ -102,9 +102,16 @@ export function PageRowMenu({ page, isHome }: { page: PageLite; isHome: boolean 
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            onSelect={() => confirm("Arsipkan halaman ini? Halaman akan offline dan hilang dari daftar.") && run(() => archivePageAction(page.id), "Halaman diarsipkan")}
+            onSelect={() =>
+              confirm("Pindahkan ke Sampah? Halaman langsung offline. Bisa dipulihkan dari Sampah dalam 30 hari.") &&
+              start(async () => {
+                const res = await trashPageAction(page.id);
+                if (res?.error) toast.error(res.error);
+                else toast.success("Halaman dipindahkan ke Sampah");
+              })
+            }
           >
-            Arsipkan
+            Pindahkan ke Sampah
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

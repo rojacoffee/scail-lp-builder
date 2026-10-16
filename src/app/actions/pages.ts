@@ -149,17 +149,61 @@ export async function republishPageAction(pageId: string): Promise<void> {
   revalidatePath(`/app/b/${r.page.brand.slug}`);
 }
 
-export async function archivePageAction(pageId: string): Promise<void> {
+/** Pages that an A/B test points at cannot leave without breaking the test. */
+async function experimentUsing(pageId: string, runningOnly: boolean) {
+  const status = runningOnly ? { status: "RUNNING" as const } : {};
+  return prisma.experiment.findFirst({
+    where: { ...status, OR: [{ controlPageId: pageId }, { variants: { some: { pageId } } }] },
+    select: { name: true },
+  });
+}
+
+export type TrashResult = { error?: string } | undefined;
+
+export async function trashPageAction(pageId: string): Promise<TrashResult> {
   const r = await pageForUser(pageId);
-  if (!r) return;
-  // Archiving frees the slug so it can be reused.
+  if (!r || r.page.status === "ARCHIVED") return { error: "Halaman tidak ditemukan." };
+  const running = await experimentUsing(pageId, true);
+  if (running) return { error: `Halaman dipakai di A/B test "${running.name}" yang sedang jalan. Hentikan test-nya dulu.` };
+  // Moving to trash takes the page offline and frees its slug; restore puts the slug back if still free.
   await prisma.$transaction([
-    prisma.page.update({ where: { id: pageId }, data: { status: "ARCHIVED", slug: `${r.page.slug}-arsip-${Date.now().toString(36)}`.slice(0, 80) } }),
+    prisma.page.update({
+      where: { id: pageId },
+      data: { status: "ARCHIVED", trashedAt: new Date(), trashedFromSlug: r.page.slug, slug: `${r.page.slug}-arsip-${Date.now().toString(36)}`.slice(0, 80) },
+    }),
     prisma.brand.updateMany({ where: { id: r.page.brandId, homePageId: pageId }, data: { homePageId: null } }),
   ]);
   invalidateBrandCache(r.page.brand.slug);
-  await writeAuditLog({ userId: r.user.id, brandId: r.page.brandId, action: "page.archive", targetType: "page", targetId: pageId });
+  await writeAuditLog({ userId: r.user.id, brandId: r.page.brandId, action: "page.trash", targetType: "page", targetId: pageId });
   revalidatePath(`/app/b/${r.page.brand.slug}`);
+}
+
+export async function restorePageAction(pageId: string): Promise<TrashResult> {
+  const r = await pageForUser(pageId);
+  if (!r || r.page.status !== "ARCHIVED") return { error: "Halaman tidak ada di Sampah." };
+  const wanted = r.page.trashedFromSlug || r.page.slug.replace(/-arsip-[a-z0-9]+$/, "");
+  const taken = await prisma.page.findUnique({ where: { brandId_slug: { brandId: r.page.brandId, slug: wanted } } });
+  const slug = taken ? await freeSlug(r.page.brandId, wanted, "pulih") : wanted;
+  if (!slug) return { error: "Tidak bisa memulihkan: link halaman sudah dipakai." };
+  // Restored pages stay offline until someone puts them live again.
+  await prisma.page.update({
+    where: { id: pageId },
+    data: { slug, status: r.page.publishedVersionId ? "UNPUBLISHED" : "DRAFT", trashedAt: null, trashedFromSlug: null },
+  });
+  await writeAuditLog({ userId: r.user.id, brandId: r.page.brandId, action: "page.restore", targetType: "page", targetId: pageId, meta: { slug } });
+  revalidatePath(`/app/b/${r.page.brand.slug}`);
+  return taken ? { error: `Dipulihkan dengan link /${slug} karena /${wanted} sudah dipakai halaman lain.` } : undefined;
+}
+
+export async function deletePagePermanentlyAction(pageId: string): Promise<TrashResult> {
+  const r = await pageForUser(pageId);
+  if (!r || r.page.status !== "ARCHIVED") return { error: "Hanya halaman di Sampah yang bisa dihapus permanen." };
+  const used = await experimentUsing(pageId, false);
+  if (used) return { error: `Halaman masih tercatat di A/B test "${used.name}". Hapus test-nya dulu supaya hasil test tidak hilang diam-diam.` };
+  // Leads keep their data (pageId set to null); versions, page code and AI reviews go with the page.
+  await prisma.page.delete({ where: { id: pageId } });
+  await writeAuditLog({ userId: r.user.id, brandId: r.page.brandId, action: "page.delete", targetType: "page", targetId: pageId, meta: { title: r.page.title } });
+  revalidatePath(`/app/b/${r.page.brand.slug}/trash`);
 }
 
 export async function duplicatePageAction(pageId: string): Promise<void> {

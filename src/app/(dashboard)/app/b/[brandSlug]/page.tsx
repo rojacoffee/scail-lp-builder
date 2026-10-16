@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ExternalLink, Home, Plus } from "lucide-react";
+import { ExternalLink, Home, Plus, Trash2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireBrandBySlug } from "@/lib/auth";
 import { brandPageUrl } from "@/lib/hosts";
@@ -24,7 +24,10 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
     orderBy: { createdAt: "desc" },
     include: { publishedVersion: { select: { version: true, publishedAt: true, data: true } } },
   });
-  const visitors = await lifetimeVisitors(pages.map((p) => p.id));
+  const [visitors, trashCount] = await Promise.all([
+    lifetimeVisitors(pages.map((p) => p.id)),
+    prisma.page.count({ where: { brandId: brand.id, status: "ARCHIVED" } }),
+  ]);
 
   return (
     <PageBody>
@@ -33,11 +36,18 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
           <h1 className="text-lg font-semibold text-ink">Halaman</h1>
           <p className="text-sm text-muted-foreground">Landing page milik {brand.name}.</p>
         </div>
-        <Button asChild>
-          <Link href={`/app/b/${brand.slug}/new`}>
-            <Plus className="size-4" /> Halaman baru
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button asChild variant="outline">
+            <Link href={`/app/b/${brand.slug}/trash`}>
+              <Trash2 className="size-4" /> Sampah{trashCount ? ` (${trashCount})` : ""}
+            </Link>
+          </Button>
+          <Button asChild>
+            <Link href={`/app/b/${brand.slug}/new`}>
+              <Plus className="size-4" /> Halaman baru
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {pages.length === 0 ? (

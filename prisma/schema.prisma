@@ -193,6 +193,9 @@ model Page {
   publishedVersionId String?    @unique
   noindex            Boolean    @default(false)
   pixelOverride      String[]   @default([])
+  // Trash (status ARCHIVED): when it was moved and the slug it had, for restore.
+  trashedAt          DateTime?
+  trashedFromSlug    String?
   updatedById        String?
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt

@@ -251,7 +251,7 @@ export function ProductGridBlock(p: ProductGridProps, ctx: RenderCtx) {
           {item.price || item.strikePrice ? (
             <div className="lpb-card-price" style={{ color: p.priceColor || undefined }}>
               {item.strikePrice ? <span className="lpb-card-strike">{item.strikePrice}</span> : null}
-              {item.price}
+              {item.price ? <span className="lpb-card-now">{item.price}</span> : null}
             </div>
           ) : null}
           <ButtonEl

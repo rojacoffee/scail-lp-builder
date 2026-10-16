@@ -17,7 +17,7 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/pages/[pageId]/d
   if (!page) return NextResponse.json({ error: "Halaman tidak ditemukan" }, { status: 404 });
   const user = await getUserForBrand(page.brandId);
   if (!user) return NextResponse.json({ error: "Tidak diizinkan" }, { status: 403 });
-  if (page.status === "ARCHIVED") return NextResponse.json({ error: "Halaman sudah diarsipkan" }, { status: 409 });
+  if (page.status === "ARCHIVED") return NextResponse.json({ error: "Halaman ada di Sampah" }, { status: 409 });
 
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Data tidak valid" }, { status: 400 });

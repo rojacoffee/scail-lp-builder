@@ -27,13 +27,15 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .lpb-pulse{animation:lpb-pulse 1.6s ease-in-out infinite}
 .lpb-stack{display:flex;flex-direction:column}
 .lpb-grid{display:grid;grid-template-columns:repeat(var(--lpb-cols,2),minmax(0,1fr))}
-.lpb-card{display:flex;flex-direction:column;align-items:stretch;text-align:center}
+.lpb-card{display:flex;flex-direction:column;align-items:stretch;text-align:center;container-type:inline-size}
 .lpb-card-img{display:block;width:100%;height:auto;border-radius:var(--lpb-card-r,0px)}
 .lpb-card-badge{position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:999px;font:700 11px/1.3 system-ui,sans-serif}
 .lpb-card-media{position:relative}
 .lpb-card-name{font-weight:700;margin:10px 0 2px;font-size:17px;line-height:1.25}
-.lpb-card-price{font-weight:700;font-size:18px}
-.lpb-card-strike{text-decoration:line-through;opacity:.55;font-size:13px;font-weight:400;margin-right:6px}
+.lpb-card-price{font-weight:700;font-size:clamp(14px,9cqi,18px);display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;column-gap:6px;line-height:1.3}
+.lpb-card-strike,.lpb-card-now{white-space:nowrap}
+@container (max-width:220px){.lpb-card-price{flex-direction:column;align-items:center;row-gap:0}}
+.lpb-card-strike{text-decoration:line-through;opacity:.55;font-size:clamp(11px,6.5cqi,13px);font-weight:400}
 .lpb-card .lpb-btn{margin-top:10px}
 .lpb-h{margin:0;line-height:1.2}
 .lpb-text{margin:0;white-space:normal}
