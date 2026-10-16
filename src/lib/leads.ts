@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { publicLeadRateLimit } from "@/lib/rate-limit";
+import { leadFormRateLimit } from "@/lib/rate-limit";
 import { normalizeWaNumber } from "@/blocks/action";
 import { fieldKey, fillTemplate, findLeadForm, type LeadFormProps } from "@/blocks/lead-form";
 import type { PageData } from "@/blocks/render";
@@ -56,10 +56,10 @@ export function readSubmission(input: FormData | Record<string, unknown>): LeadS
 }
 
 export async function submitLead(brandSlug: string, ip: string, sub: LeadSubmission): Promise<LeadResult> {
-  if (!publicLeadRateLimit(ip).ok) return { ok: false, status: 429, error: "Terlalu banyak kiriman. Coba lagi sebentar lagi." };
-
   const brand = await prisma.brand.findUnique({ where: { slug: brandSlug } });
   if (!brand || !brand.active) return { ok: false, status: 404, error: "Halaman tidak ditemukan" };
+  // Counted only for real brands, keyed per brand (one brand's flood can't block another's forms).
+  if (!leadFormRateLimit(ip, brand.id).ok) return { ok: false, status: 429, error: "Terlalu banyak kiriman. Coba lagi sebentar lagi." };
   const page = sub.page
     ? await prisma.page.findFirst({ where: { id: sub.page, brandId: brand.id, status: "PUBLISHED" }, include: { publishedVersion: true } })
     : null;
