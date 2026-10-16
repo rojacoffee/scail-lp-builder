@@ -57,7 +57,7 @@ async function buildPage(brandSlug: string, path: string[]): Promise<CacheEntry>
     if (b.type === "StickyCta") hasSticky = true;
   });
 
-  const body = renderToHtml(renderBlocks(data.content, { isEditing: false, defaultWa: brand.defaultWaNumber }));
+  const body = renderToHtml(renderBlocks(data.content, { isEditing: false, defaultWa: brand.defaultWaNumber, pageId: page.id }));
 
   const t = brand.tracking;
   const pixelIds = page.pixelOverride.length ? page.pixelOverride : null;

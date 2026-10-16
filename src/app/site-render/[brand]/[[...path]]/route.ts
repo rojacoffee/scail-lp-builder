@@ -1,4 +1,7 @@
 import { renderPublishedPage } from "@/lib/site";
+import { readSubmission, submitLead } from "@/lib/leads";
+import { clientIp } from "@/lib/request-ip";
+import { escapeHtml } from "@/lib/html";
 
 // Reached only through proxy.ts rewrites from brand hosts ({brand}.scail.id).
 export async function GET(_req: Request, ctx: RouteContext<"/site-render/[brand]/[[...path]]">) {
@@ -18,4 +21,30 @@ export async function GET(_req: Request, ctx: RouteContext<"/site-render/[brand]
       "Cache-Control": status === 200 ? "public, max-age=0, s-maxage=300, stale-while-revalidate=60" : "public, max-age=0, s-maxage=30",
     },
   });
+}
+
+// Lead form submissions: POST /lpb-lead on a brand host (PRD §7.5).
+export async function POST(req: Request, ctx: RouteContext<"/site-render/[brand]/[[...path]]">) {
+  const { brand, path } = await ctx.params;
+  if ((path ?? []).join("/") !== "lpb-lead") return new Response("Not found", { status: 404 });
+
+  const isJson = (req.headers.get("content-type") ?? "").includes("application/json");
+  let body: FormData | Record<string, unknown>;
+  try {
+    body = isJson ? ((await req.json()) as Record<string, unknown>) : await req.formData();
+  } catch {
+    return new Response("Bad request", { status: 400 });
+  }
+  const result = await submitLead(brand.toLowerCase(), clientIp(req.headers), readSubmission(body));
+
+  if (isJson) {
+    return Response.json(result.ok ? result : { ok: false, error: result.error }, { status: result.ok ? 200 : result.status });
+  }
+  // No-JavaScript fallback: follow the form's "after" setting or show a small page.
+  if (result.ok && result.redirect) return Response.redirect(result.redirect, 303);
+  const message = result.ok ? result.message : result.error;
+  return new Response(
+    `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${result.ok ? "Terkirim" : "Gagal"}</title><style>body{font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f8f9fa;color:#222}main{max-width:420px;padding:24px;text-align:center}a{color:#0b2540}</style></head><body><main><p>${escapeHtml(message)}</p><p><a href="javascript:history.back()">Kembali</a></p></main></body></html>`,
+    { status: result.ok ? 200 : result.status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
+  );
 }

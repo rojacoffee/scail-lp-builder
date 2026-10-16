@@ -23,7 +23,7 @@ const ATTR_NAMES: Record<string, string> = {
   fetchPriority: "fetchpriority",
 };
 
-const SKIP_PROPS = new Set(["children", "dangerouslySetInnerHTML", "key", "ref", "suppressHydrationWarning"]);
+const SKIP_PROPS = new Set(["children", "dangerouslySetInnerHTML", "key", "ref", "suppressHydrationWarning", "defaultValue", "defaultChecked"]);
 
 const UNITLESS = new Set([
   "animationIterationCount",

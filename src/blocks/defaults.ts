@@ -2,6 +2,7 @@
 // defaults) and the seeded templates, so both start from the same values.
 import { DEFAULT_ACTION, type ButtonAction } from "./action";
 import type { ButtonItem, ButtonStyle } from "./components";
+import { LEAD_FORM_DEFAULTS } from "./lead-form";
 
 export const spacingDefaults = { padY: 0, padX: 0, bg: "" };
 
@@ -87,4 +88,5 @@ export const BLOCK_DEFAULTS: Record<string, Record<string, any>> = {
   },
   StickyCta: { ...buttonItemDefault, size: "lg", showAfter: 20, barBg: "rgba(255,255,255,0.95)" },
   Section: { content: [], bgImage: null, radius: 0, ...spacingDefaults, padY: 16, padX: 0, anchor: "" },
+  LeadForm: LEAD_FORM_DEFAULTS,
 };

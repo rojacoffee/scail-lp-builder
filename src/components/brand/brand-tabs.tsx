@@ -9,6 +9,7 @@ export function BrandTabs({ slug }: { slug: string }) {
   const base = `/app/b/${slug}`;
   const tabs = [
     { href: base, label: "Halaman", match: (p: string) => p === base || p.startsWith(`${base}/new`) },
+    { href: `${base}/leads`, label: "Lead", match: (p: string) => p.startsWith(`${base}/leads`) },
     { href: `${base}/tracking`, label: "Pixel & kode", match: (p: string) => p.startsWith(`${base}/tracking`) },
   ];
   return (

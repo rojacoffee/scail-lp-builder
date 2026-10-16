@@ -61,6 +61,11 @@ export function trackingIssues(data: PageData, brandHasPixel: boolean): Tracking
       case "Image":
         if (p.clickable) check(id, block.type, String(p.alt || "Gambar"), p.action);
         break;
+      case "LeadForm":
+        if (brandHasPixel && !p.metaEvent) issues.push({ blockId: id, blockType: block.type, label: String(p.title || "Form"), problem: "Form belum mengirim event pixel" });
+        if (p.after === "redirect" && !String(p.redirectUrl ?? "").trim())
+          issues.push({ blockId: id, blockType: block.type, label: String(p.title || "Form"), problem: "Link halaman terima kasih belum diisi" });
+        break;
     }
   });
   return issues;

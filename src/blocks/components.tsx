@@ -9,6 +9,8 @@ import { isImage, safeUrl, srcSet, type ImageValue } from "./media";
 export type RenderCtx = {
   isEditing: boolean;
   defaultWa: string | null;
+  /** Set when rendering a published page; forms post it back. */
+  pageId?: string;
 };
 
 type Spacing = { padY: number; padX: number; bg: string };

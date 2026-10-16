@@ -51,7 +51,7 @@ function block(type: string) {
 export const puckConfig: Config = {
   categories: {
     media: { title: "Gambar & Video", components: ["Image", "Video", "LogoStrip"] },
-    buttons: { title: "Tombol", components: ["Button", "ButtonStack", "StickyCta"] },
+    buttons: { title: "Tombol & form", components: ["Button", "ButtonStack", "StickyCta", "LeadForm"] },
     products: { title: "Produk", components: ["ProductGrid"] },
     text: { title: "Teks", components: ["Heading", "Text", "Countdown"] },
     layout: { title: "Tata letak", components: ["Section", "Spacer"] },
@@ -264,6 +264,66 @@ export const puckConfig: Config = {
       },
       defaultProps: BLOCK_DEFAULTS.StickyCta,
       render: block("StickyCta"),
+    },
+    LeadForm: {
+      label: "Form lead",
+      fields: {
+        title: { type: "text", label: "Judul" },
+        subtitle: { type: "textarea", label: "Subjudul" },
+        fields: {
+          type: "array",
+          label: "Isian form",
+          arrayFields: {
+            label: { type: "text", label: "Label" },
+            key: { type: "text", label: "Kode isian (huruf kecil, mis. nama, wa, kota)" },
+            type: {
+              type: "select",
+              label: "Jenis",
+              options: [opt("text", "Teks"), opt("tel", "Nomor HP / WA"), opt("email", "Email"), opt("textarea", "Teks panjang"), opt("select", "Pilihan"), opt("city", "Kota")],
+            },
+            required: { type: "radio", label: "Wajib diisi", options: [opt(true as any, "Ya"), opt(false as any, "Tidak")] },
+            placeholder: { type: "text", label: "Contoh isian (placeholder)" },
+            options: { type: "text", label: "Pilihan (pisahkan koma, untuk jenis Pilihan)" },
+          },
+          defaultItemProps: { key: "", label: "Isian baru", type: "text", required: false, placeholder: "", options: "" },
+          getItemSummary: (item: any) => item.label || "Isian",
+          max: 10,
+        },
+        submitLabel: { type: "text", label: "Teks tombol kirim" },
+        submitBg: colorField("Warna tombol"),
+        submitColor: colorField("Warna teks tombol"),
+        cardBg: colorField("Warna kartu form"),
+        labelColor: colorField("Warna label"),
+        radius: { type: "number", label: "Sudut melengkung (px)", min: 0, max: 30 },
+        metaEvent: {
+          type: "select",
+          label: "Event pixel saat terkirim",
+          options: [opt("Lead", "Lead"), opt("CompleteRegistration", "CompleteRegistration"), opt("Contact", "Contact"), opt("", "Tidak ada")],
+        },
+        after: {
+          type: "radio",
+          label: "Setelah terkirim",
+          options: [opt("message", "Tampilkan pesan"), opt("redirect", "Buka halaman lain"), opt("whatsapp", "Lanjut chat WhatsApp")],
+        },
+        successMessage: { type: "textarea", label: "Pesan sukses" },
+        redirectUrl: { type: "text", label: "Link halaman terima kasih" },
+        waNumber: { type: "text", label: "Nomor WA tujuan (kosong = nomor brand)" },
+        waTemplate: { type: "textarea", label: "Pesan WA ({nama}, {wa}, atau kode isian lain)" },
+        ...spacingFields,
+        ...anchorField,
+      },
+      resolveFields: (data, { fields }) => {
+        const f = { ...(fields as any) };
+        if (data.props.after !== "redirect") delete f.redirectUrl;
+        if (data.props.after !== "whatsapp") {
+          delete f.waNumber;
+          delete f.waTemplate;
+        }
+        if (data.props.after === "redirect") delete f.successMessage;
+        return f;
+      },
+      defaultProps: BLOCK_DEFAULTS.LeadForm,
+      render: block("LeadForm"),
     },
     Section: {
       label: "Section (wadah)",

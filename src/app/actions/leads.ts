@@ -1,0 +1,39 @@
+"use server";
+
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { getUserForBrand } from "@/lib/auth";
+import { writeAuditLog } from "@/lib/audit";
+import { LEAD_STATUSES } from "@/lib/lead-status";
+
+async function leadForUser(leadId: string) {
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, include: { brand: true } });
+  if (!lead) return null;
+  const user = await getUserForBrand(lead.brandId);
+  return user ? { lead, user } : null;
+}
+
+export async function setLeadStatusAction(leadId: string, status: string): Promise<void> {
+  const parsed = z.enum(LEAD_STATUSES).safeParse(status);
+  if (!parsed.success) return;
+  const r = await leadForUser(leadId);
+  if (!r) return;
+  await prisma.lead.update({ where: { id: leadId }, data: { status: parsed.data } });
+  await writeAuditLog({ userId: r.user.id, brandId: r.lead.brandId, action: "lead.status", targetType: "lead", targetId: leadId, meta: { status: parsed.data } });
+  revalidatePath(`/app/b/${r.lead.brand.slug}/leads`, "layout");
+}
+
+export async function addLeadNoteAction(_prev: { error?: string } | undefined, formData: FormData): Promise<{ error?: string; ok?: boolean }> {
+  const leadId = String(formData.get("leadId") ?? "");
+  const body = String(formData.get("body") ?? "").trim();
+  if (!body) return { error: "Catatan masih kosong." };
+  if (body.length > 2000) return { error: "Catatan maksimal 2000 karakter." };
+  const r = await leadForUser(leadId);
+  if (!r) return { error: "Tidak diizinkan." };
+  await prisma.leadNote.create({ data: { leadId, userId: r.user.id, body } });
+  // Contacting a lead is the usual first note; move NEW leads along.
+  if (r.lead.status === "NEW") await prisma.lead.update({ where: { id: leadId }, data: { status: "CONTACTED" } });
+  revalidatePath(`/app/b/${r.lead.brand.slug}/leads`, "layout");
+  return { ok: true };
+}

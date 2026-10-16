@@ -64,6 +64,7 @@ describe("html serializer", () => {
 
 describe("host routing", () => {
   it("separates the app host, brand subdomains, and custom domains", () => {
+    process.env.EXTRA_ROOT_DOMAINS = "localhost";
     expect(resolveHost("lp.scail.id")).toEqual({ kind: "app" });
     expect(resolveHost("niera.scail.id")).toEqual({ kind: "brand", brandSlug: "niera" });
     expect(resolveHost("www.scail.id")).toEqual({ kind: "app" });

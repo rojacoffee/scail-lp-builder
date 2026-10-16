@@ -16,6 +16,7 @@ import {
   VideoBlock,
   type RenderCtx,
 } from "./components";
+import { LeadFormBlock } from "./lead-form";
 
 // Props arrive as JSON from the database, so each render takes `any` here and
 // relies on the field defaults defined in config.tsx.
@@ -35,6 +36,7 @@ export const BLOCK_RENDERS: Record<string, BlockRender> = {
   Countdown: CountdownBlock,
   StickyCta: StickyCtaBlock,
   Section: SectionBlock,
+  LeadForm: LeadFormBlock,
 };
 
 /** Block types holding a nested slot, and the prop name of that slot. */

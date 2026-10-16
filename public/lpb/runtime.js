@@ -1,6 +1,7 @@
-/* Scail LP Builder runtime for published pages. No dependencies, ~2 KB.
+/* Scail LP Builder runtime for published pages. No dependencies, ~3 KB gzipped.
  * - Fires Meta / TikTok / GA4 events per element (data-lpb payload, PRD §4.4)
  * - Forwards utm_* / fbclid / ttclid / gclid to outbound links
+ * - Lead forms (fetch submit + Lead event after the server accepts)
  * - Countdown timers and sticky CTA visibility
  */
 (function () {
@@ -82,6 +83,91 @@
     },
     true
   );
+
+  // Visitor id (first-party, random) and first-touch attribution kept for forms.
+  function store(k, v) {
+    try {
+      if (v === undefined) return localStorage.getItem(k);
+      localStorage.setItem(k, v);
+    } catch (e) {}
+    return v;
+  }
+  var vid = store("lpb_vid") || store("lpb_vid", "v." + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+  var attribution = {};
+  forwarded.forEach(function (kv) {
+    attribution[kv[0]] = kv[1];
+  });
+  if (document.referrer) attribution.referrer = document.referrer.slice(0, 500);
+  attribution.landing = location.href.slice(0, 500);
+
+  // Lead forms: submit with fetch, fire the pixel event only after the server accepts.
+  document.querySelectorAll("form[data-lpb-form]").forEach(function (form) {
+    var msg = form.querySelector(".lpb-form-msg");
+    var btn = form.querySelector("button[type=submit]");
+    function show(text, ok) {
+      if (!msg) return;
+      msg.textContent = text;
+      msg.className = "lpb-form-msg " + (ok ? "is-ok" : "is-err");
+      msg.hidden = false;
+    }
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      if (!form.reportValidity()) return;
+      var fd = new FormData(form);
+      var fields = {};
+      fd.forEach(function (v, k) {
+        if (k.charAt(0) !== "_" && k !== "website" && typeof v === "string") fields[k] = v;
+      });
+      var id = eventId();
+      if (btn) btn.disabled = true;
+      fetch(form.getAttribute("action") || "/lpb-lead", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          _page: fd.get("_page"),
+          _block: fd.get("_block"),
+          website: fd.get("website") || "",
+          _vid: vid,
+          _eid: id,
+          fields: fields,
+          attribution: attribution,
+        }),
+      })
+        .then(function (r) {
+          return r.json().then(function (j) {
+            return { ok: r.ok, body: j };
+          });
+        })
+        .then(function (res) {
+          if (btn) btn.disabled = false;
+          if (!res.ok || !res.body.ok) return show((res.body && res.body.error) || "Gagal mengirim. Coba lagi.", false);
+          var event = form.getAttribute("data-lpb-form");
+          if (event) {
+            try {
+              if (window.fbq) window.fbq("track", event, {}, { eventID: id });
+            } catch (e) {}
+            try {
+              if (window.ttq) window.ttq.track(event === "Lead" ? "SubmitForm" : event, {}, { event_id: id });
+            } catch (e) {}
+          }
+          try {
+            if (window.gtag) window.gtag("event", "generate_lead", {});
+          } catch (e) {}
+          if (res.body.redirect) {
+            setTimeout(function () {
+              location.href = res.body.redirect;
+            }, 300);
+            return;
+          }
+          form.reset();
+          show(res.body.message, true);
+        })
+        .catch(function () {
+          if (btn) btn.disabled = false;
+          show("Koneksi bermasalah. Coba lagi.", false);
+        });
+    });
+  });
 
   // Countdown timers (data-lpb-countdown = ISO end time).
   var timers = document.querySelectorAll("[data-lpb-countdown]");

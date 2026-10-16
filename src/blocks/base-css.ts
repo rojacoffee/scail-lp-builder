@@ -1,3 +1,5 @@
+import { LEAD_FORM_CSS } from "./lead-form";
+
 // Stylesheet shared by the editor canvas and published pages. Published pages
 // ship this instead of Tailwind so a landing page stays a few KB of CSS.
 export const BASE_CSS = `
@@ -57,4 +59,4 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .lpb-sticky-tag{display:block;font:600 11px/1.4 system-ui,sans-serif;color:#0b2540;background:#e7f5ff;border-radius:6px;padding:2px 8px;margin-bottom:6px;width:max-content}
 .lpb-section{position:relative;background-size:cover;background-position:center}
 .lpb-badge-powered{display:block;text-align:center;font:12px/1.4 system-ui,sans-serif;opacity:.5;padding:16px 0}
-`;
+${LEAD_FORM_CSS}`;
