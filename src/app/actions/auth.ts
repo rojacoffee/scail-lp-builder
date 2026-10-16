@@ -5,9 +5,10 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import { createSession, destroySession, getSessionToken, hashToken } from "@/lib/session";
+import { createSession, destroySession, getSessionToken, hashToken, isHttps } from "@/lib/session";
 import { getCurrentUser } from "@/lib/auth";
 import { loginRateLimit, loginSucceeded } from "@/lib/rate-limit";
+import { isTrustedDevice, markTrustedDevice } from "@/lib/trusted-device";
 import { clientIp } from "@/lib/request-ip";
 import { writeAuditLog } from "@/lib/audit";
 
@@ -32,12 +33,8 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   const { username, password, next } = parsed.data;
 
   const ip = clientIp(await headers());
-  // IPs this account signed in from in the last 30 days (from the audit log, so it survives restarts).
-  const knownIp = !!(await prisma.auditLog.findFirst({
-    where: { action: "login", user: { username }, createdAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60_000) }, meta: { path: ["ip"], equals: ip } },
-    select: { id: true },
-  }));
-  const rl = loginRateLimit(ip, username, knownIp);
+  // A browser that signed in to this account before carries a signed device cookie.
+  const rl = loginRateLimit(ip, username, await isTrustedDevice(username));
   if (!rl.ok) {
     await writeAuditLog({ action: "login.rate_limited", targetType: "user", targetId: username, meta: { ip } });
     return { error: `Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil(rl.retryAfterMs / 60_000)} menit.` };
@@ -52,6 +49,7 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   }
 
   loginSucceeded(rl, ip, username);
+  await markTrustedDevice(username, await isHttps());
   await createSession(user.id);
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await writeAuditLog({ userId: user.id, action: "login", targetType: "user", targetId: user.id, meta: { ip } });

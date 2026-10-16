@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma";
 const SECURE_NAME = "__Host-lpb_session";
 const PLAIN_NAME = "lpb_session";
 
-async function isHttps(): Promise<boolean> {
+export async function isHttps(): Promise<boolean> {
   if (process.env.COOKIE_SECURE === "true") return true;
   const h = await headers();
   if (h.get("x-forwarded-proto") === "https") return true;

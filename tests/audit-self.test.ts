@@ -9,18 +9,18 @@ describe("login throttle", () => {
     const results = Array.from({ length: 8 }, () => attempt("198.51.100.1", "parallel"));
     expect(results.filter(Boolean).length).toBe(5);
   });
-  it("caps unknown IPs per account at 20 attempts", () => {
+  it("caps unknown devices per account at 10 attempts", () => {
     let allowed = 0;
     for (let i = 0; i < 30; i++) if (attempt(`10.0.${i}.1`, "target")) allowed++;
-    expect(allowed).toBe(20);
+    expect(allowed).toBe(10);
   });
-  it("lets a known IP through while the account is under attack", () => {
+  it("lets a trusted device through while the account is under attack", () => {
     for (let i = 0; i < 30; i++) attempt(`10.1.${i}.1`, "owner");
     expect(attempt("10.1.99.1", "owner")).toBe(false);
     expect(attempt("192.0.2.5", "owner", true)).toBe(true);
   });
-  it("a known-IP success does not lower the attackers' account counter", () => {
-    for (let i = 0; i < 20; i++) attempt(`10.2.${i}.1`, "acct");
+  it("a trusted-device success does not lower the attackers' account counter", () => {
+    for (let i = 0; i < 10; i++) attempt(`10.2.${i}.1`, "acct");
     const g = loginRateLimit("192.0.2.6", "acct", true);
     loginSucceeded(g, "192.0.2.6", "acct");
     expect(attempt("10.2.99.1", "acct")).toBe(false);

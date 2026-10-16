@@ -46,11 +46,11 @@ export function rateLimitN(key: string, n: number, limit: number, windowMs: numb
 // Login throttle. Each attempt is reserved when it is checked (before the slow
 // password hash), so parallel requests cannot slip past the limit; a successful
 // login gives back exactly what it reserved. Windows: per IP, per IP+account,
-// and a per-account cap that only applies to IPs that have never signed in to
-// that account (the caller decides, from the persistent login log), so guessing
-// a password cannot lock the owner out from their usual networks.
+// and a per-account cap that does not apply to a browser holding the signed
+// device cookie from an earlier sign-in, so guessing a password cannot lock the
+// owner out of their own devices.
 const LOGIN_WINDOW_MS = 15 * 60_000;
-const LOGIN_LIMITS = { ip: 20, pair: 5, user: 20 };
+const LOGIN_LIMITS = { ip: 20, pair: 5, user: 10 };
 
 function loginKeys(ip: string, username: string) {
   const u = username.trim().toLowerCase();
@@ -76,13 +76,13 @@ function giveBack(key: string) {
 export type LoginGate = { ok: boolean; retryAfterMs: number; reserved: string[] };
 
 /** Check and reserve one login attempt. Pass the result to loginSucceeded() if the password was right. */
-export function loginRateLimit(ip: string, username: string, knownIp: boolean): LoginGate {
+export function loginRateLimit(ip: string, username: string, trustedDevice: boolean): LoginGate {
   const now = Date.now();
   const k = loginKeys(ip, username);
   const steps: [string, number][] = [
     [k.ip, LOGIN_LIMITS.ip],
     [k.pair, LOGIN_LIMITS.pair],
-    ...(knownIp ? [] : ([[k.user, LOGIN_LIMITS.user]] as [string, number][])),
+    ...(trustedDevice ? [] : ([[k.user, LOGIN_LIMITS.user]] as [string, number][])),
   ];
   const reserved: string[] = [];
   for (const [key, limit] of steps) {
