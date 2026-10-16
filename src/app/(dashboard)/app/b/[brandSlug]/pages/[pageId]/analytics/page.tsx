@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download, MousePointerClick, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Download, Flame, MousePointerClick, TriangleAlert } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireBrandBySlug } from "@/lib/auth";
 import { pageBlocks, pageBy, pageCtas, pageDaily, pageScroll, pageSummary, readAnalyticsFilters } from "@/lib/analytics/queries";
@@ -64,11 +64,18 @@ export default async function PageAnalytics({ params, searchParams }: PageProps<
           <h1 className="text-lg font-semibold text-ink">{page.title}</h1>
           <p className="text-sm text-muted-foreground">/{page.slug}</p>
         </div>
-        <Button asChild variant="outline">
-          <a href={`/api/pages/${page.id}/analytics/export?${qs}`}>
-            <Download className="size-4" /> Export CSV
-          </a>
-        </Button>
+        <div className="flex gap-2">
+          <Button asChild>
+            <Link href={`/app/b/${brand.slug}/pages/${page.id}/heatmap?from=${f.from}&to=${f.to}${f.device ? `&device=${f.device}` : ""}`}>
+              <Flame className="size-4" /> Heatmap klik
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <a href={`/api/pages/${page.id}/analytics/export?${qs}`}>
+              <Download className="size-4" /> Export CSV
+            </a>
+          </Button>
+        </div>
       </div>
 
       <RangeFilter
@@ -148,7 +155,7 @@ export default async function PageAnalytics({ params, searchParams }: PageProps<
             ))}
           </ul>
           <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <MousePointerClick className="size-3.5" /> Posisi tiap klik sudah tersimpan untuk heatmap di editor (Fase 4).
+            <MousePointerClick className="size-3.5" /> Lihat posisinya di Heatmap klik (tombol di atas).
           </p>
         </Card>
       ) : null}

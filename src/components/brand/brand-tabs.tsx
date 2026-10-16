@@ -8,8 +8,8 @@ export function BrandTabs({ slug }: { slug: string }) {
   const pathname = usePathname();
   const base = `/app/b/${slug}`;
   const tabs = [
-    { href: base, label: "Halaman", match: (p: string) => p === base || p.startsWith(`${base}/new`) || (p.startsWith(`${base}/pages/`) && !p.endsWith("/analytics")) },
-    { href: `${base}/analytics`, label: "Analytics", match: (p: string) => p.startsWith(`${base}/analytics`) || p.endsWith("/analytics") },
+    { href: base, label: "Halaman", match: (p: string) => p === base || p.startsWith(`${base}/new`) || (p.startsWith(`${base}/pages/`) && !/\/(analytics|heatmap)$/.test(p)) },
+    { href: `${base}/analytics`, label: "Analytics", match: (p: string) => p.startsWith(`${base}/analytics`) || /\/(analytics|heatmap)$/.test(p) },
     { href: `${base}/leads`, label: "Lead", match: (p: string) => p.startsWith(`${base}/leads`) },
     { href: `${base}/tracking`, label: "Pixel & kode", match: (p: string) => p.startsWith(`${base}/tracking`) },
     { href: `${base}/domains`, label: "Domain", match: (p: string) => p.startsWith(`${base}/domains`) },

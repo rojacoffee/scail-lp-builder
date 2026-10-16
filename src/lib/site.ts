@@ -186,3 +186,42 @@ function notFoundPage(): CacheEntry {
     html: `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Halaman tidak ditemukan</title><style>body{font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#333;background:#f8f9fa}main{text-align:center;padding:24px}</style></head><body><main><h1 style="font-size:20px">Halaman tidak ditemukan</h1><p>Link yang kamu buka mungkin sudah tidak aktif.</p></main></body></html>`,
   };
 }
+
+/**
+ * A specific version rendered for the dashboard (heatmap, previews): same markup
+ * and CSS as the live page, but no pixels, custom code, tracker or runtime, so
+ * opening it never counts as a visit or fires ad events. Links are inert.
+ */
+export async function renderPreviewHtml(versionId: string): Promise<string | null> {
+  const version = await prisma.pageVersion.findUnique({
+    where: { id: versionId },
+    include: { page: { include: { brand: true } } },
+  });
+  if (!version) return null;
+  const data = version.data as unknown as PageData;
+  const root: RootProps = { ...DEFAULT_ROOT, ...((data.root?.props ?? {}) as Partial<RootProps>) };
+  let hasSticky = false;
+  walkBlocks(data, (b) => {
+    if (b.type === "StickyCta") hasSticky = true;
+  });
+  const body = renderToHtml(renderBlocks(data.content, { isEditing: false, defaultWa: version.page.brand.defaultWaNumber, pageId: version.page.id }));
+  const font = googleFontHref(root.font);
+  return `<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>${escapeHtml(`Preview v${version.version}: ${version.page.title}`)}</title>
+${font ? `<link rel="stylesheet" href="${font}">` : ""}
+<style>${BASE_CSS}
+a,button,input,select,textarea{pointer-events:none}
+.lpb-sticky .lpb-sticky-inner{transform:none}
+html,body{overflow:hidden}
+</style>
+</head>
+<body>
+<div class="lpb-page" style="${escapeHtml(styleToString(rootStyle(root, hasSticky) as Record<string, unknown>))}"><div class="lpb-wrap">${body}</div></div>
+</body>
+</html>`;
+}
