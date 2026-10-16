@@ -43,43 +43,66 @@ export function rateLimitN(key: string, n: number, limit: number, windowMs: numb
   return { ok: true };
 }
 
-// Login throttle. Only failed attempts count, so a correct password is never
-// refused because of earlier typos. Three windows: per IP, per IP+username (the
-// normal brute-force cap), and a high per-username ceiling for attacks spread
-// over many IPs. A stranger can no longer lock an account with 5 bad guesses:
-// that only blocks their own IP, and the shared ceiling needs ~50 failures.
+// Login throttle. Each attempt is reserved when it is checked (before the slow
+// password hash), so parallel requests cannot slip past the limit; a successful
+// login gives its reservation back. Windows: per IP, per IP+account, and a
+// strict per-account cap that only applies to IPs that have never signed in to
+// that account, so an attacker guessing a password cannot lock the owner out.
 const LOGIN_WINDOW_MS = 15 * 60_000;
-const LOGIN_LIMITS = { ip: 20, pair: 5, user: 50 };
+const KNOWN_IP_MS = 30 * 24 * 60 * 60_000;
+const LOGIN_LIMITS = { ip: 20, pair: 5, user: 10 };
 
 function loginKeys(ip: string, username: string) {
   const u = username.trim().toLowerCase();
-  return { ip: `login-ip:${ip}`, pair: `login-pair:${ip}:${u}`, user: `login-user:${u}` };
+  return { ip: `login-ip:${ip}`, pair: `login-pair:${ip}:${u}`, user: `login-user:${u}`, known: `login-known:${u}:${ip}` };
 }
 
-function blockedFor(key: string, limit: number, now: number): number {
+function isKnownIp(key: string, now: number): boolean {
   const b = buckets.get(key);
-  return b && b.resetAt > now && b.count >= limit ? b.resetAt - now : 0;
+  return !!b && b.resetAt > now;
 }
 
-/** Whether a login attempt may be checked now; does not count the attempt. */
+function take(key: string, limit: number, now: number): number {
+  const b = buckets.get(key);
+  if (!b || b.resetAt <= now) {
+    buckets.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+    return 0;
+  }
+  if (b.count >= limit) return b.resetAt - now;
+  b.count += 1;
+  return 0;
+}
+
+function giveBack(key: string) {
+  const b = buckets.get(key);
+  if (b && b.count > 0) b.count -= 1;
+}
+
+/** Check and reserve one login attempt. Call loginSucceeded() if the password was right. */
 export function loginRateLimit(ip: string, username: string): { ok: boolean; retryAfterMs: number } {
   const now = Date.now();
   const k = loginKeys(ip, username);
-  const wait = Math.max(blockedFor(k.ip, LOGIN_LIMITS.ip, now), blockedFor(k.pair, LOGIN_LIMITS.pair, now), blockedFor(k.user, LOGIN_LIMITS.user, now));
-  return { ok: wait === 0, retryAfterMs: wait };
+  const known = isKnownIp(k.known, now);
+  const taken: string[] = [];
+  const steps: [string, number][] = [[k.ip, LOGIN_LIMITS.ip], [k.pair, LOGIN_LIMITS.pair], ...(known ? [] : ([[k.user, LOGIN_LIMITS.user]] as [string, number][]))];
+  for (const [key, limit] of steps) {
+    const wait = take(key, limit, now);
+    if (wait) {
+      for (const t of taken) giveBack(t);
+      return { ok: false, retryAfterMs: wait };
+    }
+    taken.push(key);
+  }
+  return { ok: true, retryAfterMs: 0 };
 }
 
-/** Record a failed login against all three windows. */
-export function recordLoginFailure(ip: string, username: string): void {
+/** A correct password returns the reservation, clears this IP's strikes, and marks the IP as known. */
+export function loginSucceeded(ip: string, username: string): void {
   const k = loginKeys(ip, username);
-  rateLimitN(k.ip, 1, Number.MAX_SAFE_INTEGER, LOGIN_WINDOW_MS);
-  rateLimitN(k.pair, 1, Number.MAX_SAFE_INTEGER, LOGIN_WINDOW_MS);
-  rateLimitN(k.user, 1, Number.MAX_SAFE_INTEGER, LOGIN_WINDOW_MS);
-}
-
-/** A successful login clears this IP's strikes for the account. */
-export function clearLoginFailures(ip: string, username: string): void {
-  buckets.delete(loginKeys(ip, username).pair);
+  giveBack(k.ip);
+  giveBack(k.user);
+  buckets.delete(k.pair);
+  buckets.set(k.known, { count: 1, resetAt: Date.now() + KNOWN_IP_MS });
 }
 
 // Public lead form: per-IP cap plus a coarse global cap. The per-IP key relies on

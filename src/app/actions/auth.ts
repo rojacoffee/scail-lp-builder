@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { createSession, destroySession, getSessionToken, hashToken } from "@/lib/session";
 import { getCurrentUser } from "@/lib/auth";
-import { clearLoginFailures, loginRateLimit, recordLoginFailure } from "@/lib/rate-limit";
+import { loginRateLimit, loginSucceeded } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request-ip";
 import { writeAuditLog } from "@/lib/audit";
 
@@ -41,12 +41,12 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   const user = await prisma.user.findUnique({ where: { username } });
   const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !valid || !user.active) {
-    recordLoginFailure(ip, username);
+    // The attempt stays counted: it was reserved by loginRateLimit.
     await writeAuditLog({ userId: user?.id, action: "login.failed", targetType: "user", targetId: username, meta: { ip } });
     return { error: "Username atau password salah." };
   }
 
-  clearLoginFailures(ip, username);
+  loginSucceeded(ip, username);
   await createSession(user.id);
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await writeAuditLog({ userId: user.id, action: "login", targetType: "user", targetId: user.id, meta: { ip } });

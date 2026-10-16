@@ -1,23 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { clearLoginFailures, loginRateLimit, recordLoginFailure } from "@/lib/rate-limit";
+import { loginRateLimit, loginSucceeded } from "@/lib/rate-limit";
 import { isCalendarDate } from "@/lib/dates";
 
+const fail = (ip: string, user: string) => loginRateLimit(ip, user).ok;
+
 describe("login throttle", () => {
-  it("does not let a stranger lock another IP out of an account", () => {
-    for (let i = 0; i < 5; i++) recordLoginFailure("198.51.100.1", "victim");
-    expect(loginRateLimit("198.51.100.1", "victim").ok).toBe(false);
-    expect(loginRateLimit("203.0.113.7", "victim").ok).toBe(true);
+  it("reserves each attempt at check time (parallel requests cannot slip through)", () => {
+    const results = Array.from({ length: 8 }, () => fail("198.51.100.1", "parallel"));
+    expect(results.filter(Boolean).length).toBe(5);
   });
-  it("only counts failures, and success clears this IP's strikes", () => {
-    for (let i = 0; i < 4; i++) recordLoginFailure("192.0.2.5", "owner");
+  it("caps unknown IPs per account at 10 attempts", () => {
+    let allowed = 0;
+    for (let i = 0; i < 20; i++) if (fail(`10.0.${i}.1`, "target")) allowed++;
+    expect(allowed).toBe(10);
+  });
+  it("lets an IP that signed in before through while the account is under attack", () => {
     expect(loginRateLimit("192.0.2.5", "owner").ok).toBe(true);
-    clearLoginFailures("192.0.2.5", "owner");
-    for (let i = 0; i < 4; i++) recordLoginFailure("192.0.2.5", "owner");
+    loginSucceeded("192.0.2.5", "owner");
+    for (let i = 0; i < 20; i++) fail(`10.1.${i}.1`, "owner");
+    expect(loginRateLimit("10.1.99.1", "owner").ok).toBe(false);
     expect(loginRateLimit("192.0.2.5", "owner").ok).toBe(true);
   });
-  it("caps attacks spread over many IPs", () => {
-    for (let i = 0; i < 50; i++) recordLoginFailure(`10.0.${i}.1`, "spread");
-    expect(loginRateLimit("10.9.9.9", "spread").ok).toBe(false);
+  it("a correct password gives the attempt back", () => {
+    for (let i = 0; i < 4; i++) fail("192.0.2.9", "typo");
+    expect(loginRateLimit("192.0.2.9", "typo").ok).toBe(true);
+    loginSucceeded("192.0.2.9", "typo");
+    for (let i = 0; i < 4; i++) expect(fail("192.0.2.9", "typo")).toBe(true);
   });
 });
 
