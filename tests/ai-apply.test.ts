@@ -39,3 +39,14 @@ describe("AI apply ops", () => {
     expect(r.data.content!.filter((b) => b.type === "StickyCta")).toHaveLength(1);
   });
 });
+
+describe("AI link safety", () => {
+  it("rejects unknown hosts and non-https links from the model", () => {
+    const r = applyOps(page, [
+      { op: "make_image_clickable", blockId: "img", url: "https://evil.example/phish" },
+      { op: "add_sticky_cta", label: "Beli", url: "https://shopee.co.id/niera.studios" },
+    ]);
+    expect(r.applied).toBe(1);
+    expect(r.skipped[0]).toContain("tidak dikenal");
+  });
+});

@@ -166,6 +166,15 @@ export function ReviewView({ review, editorHref }: { review: Review; editorHref:
                   </div>
                   <p className="text-sm text-muted-foreground">{s.why}</p>
                   {s.expected ? <p className="text-xs text-muted-foreground">Perkiraan dampak: {s.expected}</p> : null}
+                  {s.ops.some((o) => "url" in o && o.url) ? (
+                    <p className="text-xs text-muted-foreground">
+                      Link tujuan:{" "}
+                      {s.ops
+                        .filter((o): o is typeof o & { url: string } => "url" in o && !!o.url)
+                        .map((o) => o.url)
+                        .join(", ")}
+                    </p>
+                  ) : null}
                 </div>
               </li>
             );

@@ -8,13 +8,19 @@ import type { OptimizerContext } from "./context";
 // numbers and the brand playbook, and returns findings plus suggestions. Only a
 // small set of safe edit operations can be applied, always to a draft.
 
+// AI-supplied links must be https; applyOps further limits hosts.
+const httpsUrl = z
+  .string()
+  .url()
+  .refine((u) => new URL(u).protocol === "https:", "https only");
+
 export const OpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("move_block"), blockId: z.string().min(1), toIndex: z.number().int().min(0) }),
   z.object({ op: z.literal("set_button_label"), blockId: z.string().min(1), itemIndex: z.number().int().min(0).optional(), label: z.string().min(1).max(60) }),
   z.object({ op: z.literal("set_text"), blockId: z.string().min(1), text: z.string().min(1).max(600) }),
-  z.object({ op: z.literal("make_image_clickable"), blockId: z.string().min(1), url: z.string().url().optional() }),
+  z.object({ op: z.literal("make_image_clickable"), blockId: z.string().min(1), url: httpsUrl.optional() }),
   z.object({ op: z.literal("set_meta_event"), blockId: z.string().min(1), itemIndex: z.number().int().min(0).optional(), event: z.enum(META_EVENTS) }),
-  z.object({ op: z.literal("add_sticky_cta"), label: z.string().min(1).max(60), url: z.string().url().optional() }),
+  z.object({ op: z.literal("add_sticky_cta"), label: z.string().min(1).max(60), url: httpsUrl.optional() }),
 ]);
 export type ApplyOp = z.infer<typeof OpSchema>;
 

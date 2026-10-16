@@ -19,6 +19,37 @@ function findBlock(data: PageData, id: string): BlockData | null {
   return found;
 }
 
+// Hosts an AI suggestion may link to: anything already linked on the page, plus marketplaces.
+const MARKETPLACE_HOSTS = ["shopee.co.id", "s.shopee.co.id", "tokopedia.com", "tokopedia.link", "tiktok.com", "vt.tiktok.com", "lazada.co.id", "wa.me"];
+
+function pageHosts(data: PageData): Set<string> {
+  const hosts = new Set<string>();
+  walkBlocks(data, (b) => {
+    const p = b.props as Record<string, unknown>;
+    for (const c of [p.action, ...((p.buttons as Record<string, unknown>[]) ?? []).map((x) => x.action), ...((p.products as Record<string, unknown>[]) ?? []).map((x) => x.action)]) {
+      const a = withActionDefaults(c as never);
+      try {
+        if (a.type === "url" && a.url) hosts.add(new URL(a.url).hostname.toLowerCase());
+      } catch {}
+    }
+  });
+  return hosts;
+}
+
+/** An AI link is accepted only if https and pointing at a known host. */
+export function allowedAiUrl(data: PageData, url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:") return false;
+  const host = u.hostname.toLowerCase();
+  const known = pageHosts(data);
+  return known.has(host) || MARKETPLACE_HOSTS.some((m) => host === m || host.endsWith(`.${m}`));
+}
+
 /** First marketplace/store URL on the page, used when an op has no URL. */
 function mainStoreUrl(data: PageData): string | null {
   let url: string | null = null;
@@ -89,6 +120,10 @@ export function applyOps(input: PageData, ops: ApplyOp[]): ApplyReport {
       }
       case "make_image_clickable": {
         const block = findBlock(data, op.blockId);
+        if (op.url && !allowedAiUrl(data, op.url)) {
+          skip(op, "link dari AI tidak dikenal, tidak dipakai");
+          break;
+        }
         const url = op.url ?? mainStoreUrl(data);
         if (!block || block.type !== "Image" || !url) {
           skip(op, !url ? "tidak ada link toko di halaman" : "bukan block gambar");
@@ -114,6 +149,10 @@ export function applyOps(input: PageData, ops: ApplyOp[]): ApplyReport {
       case "add_sticky_cta": {
         if (data.content.some((b) => b.type === "StickyCta")) {
           skip(op, "halaman sudah punya tombol melayang");
+          break;
+        }
+        if (op.url && !allowedAiUrl(data, op.url)) {
+          skip(op, "link dari AI tidak dikenal, tidak dipakai");
           break;
         }
         const url = op.url ?? mainStoreUrl(data);
