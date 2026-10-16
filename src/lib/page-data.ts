@@ -1,6 +1,6 @@
 // Validation and inspection of Puck page data before it is stored or published.
 import { z } from "zod";
-import { actionHasEvent } from "@/blocks/action";
+import { actionHasEvent, actionHref, META_TO_TIKTOK, withActionDefaults, type MetaEvent } from "@/blocks/action";
 import { BLOCK_RENDERS } from "@/blocks/registry";
 import { walkBlocks, type BlockData, type PageData } from "@/blocks/render";
 
@@ -69,4 +69,70 @@ export function trackingIssues(data: PageData, brandHasPixel: boolean): Tracking
     }
   });
   return issues;
+}
+
+export type ClickRow = {
+  blockId: string;
+  blockType: string;
+  label: string;
+  destination: string | null;
+  meta: string | null;
+  tiktok: string | null;
+  ga4: string | null;
+  openInApp: boolean;
+  forwardUtm: boolean;
+  problems: string[];
+};
+
+/** Every clickable element and form on a page with the events it fires (PRD FR-18). */
+export function clickInventory(data: PageData, brandHasPixel: boolean, defaultWa: string | null): ClickRow[] {
+  const rows: ClickRow[] = [];
+  const add = (blockId: string, blockType: string, label: string, raw: unknown) => {
+    const a = withActionDefaults(raw as never);
+    if (a.type === "none") return;
+    const meta = a.metaEvent === "custom" ? a.metaCustomEvent.trim() || null : a.metaEvent || null;
+    const tiktok =
+      a.tiktokEvent === "auto" ? (a.metaEvent && a.metaEvent !== "custom" ? META_TO_TIKTOK[a.metaEvent as MetaEvent] : null) : a.tiktokEvent || null;
+    const destination = actionHref(a, defaultWa) ?? null;
+    const problems: string[] = [];
+    if (!destination) problems.push("Belum ada tujuan klik");
+    if (brandHasPixel && !actionHasEvent(a)) problems.push("Belum ada event pixel");
+    rows.push({ blockId, blockType, label, destination, meta, tiktok, ga4: a.ga4Event.trim() || null, openInApp: a.type === "url" && a.openInApp, forwardUtm: a.type === "url" && a.forwardUtm, problems });
+  };
+  walkBlocks(data, (block) => {
+    const id = String(block.props.id ?? "");
+    const p = block.props as Record<string, unknown>;
+    switch (block.type) {
+      case "Button":
+      case "StickyCta":
+        add(id, block.type, String(p.label ?? "Tombol"), p.action);
+        break;
+      case "ButtonStack":
+        for (const b of (p.buttons as Record<string, unknown>[] | undefined) ?? []) add(id, block.type, String(b.label ?? "Tombol"), b.action);
+        break;
+      case "ProductGrid":
+        for (const item of (p.products as Record<string, unknown>[] | undefined) ?? []) add(id, block.type, String(item.name ?? "Produk"), item.action);
+        break;
+      case "Image":
+        if (p.clickable) add(id, block.type, String(p.alt || "Gambar"), p.action);
+        break;
+      case "LeadForm": {
+        const ev = (p.metaEvent as string) || null;
+        rows.push({
+          blockId: id,
+          blockType: block.type,
+          label: `Form: ${String(p.title || "Form lead")}`,
+          destination: p.after === "redirect" ? String(p.redirectUrl || "") || null : p.after === "whatsapp" ? "WhatsApp" : "Pesan sukses",
+          meta: ev,
+          tiktok: ev === "Lead" ? "SubmitForm" : ev,
+          ga4: "generate_lead",
+          openInApp: false,
+          forwardUtm: false,
+          problems: brandHasPixel && !ev ? ["Form belum mengirim event pixel"] : [],
+        });
+        break;
+      }
+    }
+  });
+  return rows;
 }

@@ -114,3 +114,20 @@ export async function adoptPixelIdsAction(brandId: string, metaIds: string[], ti
   revalidatePath(`/app/b/${r.brand.slug}/tracking`);
   return { ok: "Pixel ID dipindahkan ke pengaturan Pixel." };
 }
+
+/** Limit a page to a subset of the brand's pixels; an empty list means "all brand pixels". */
+export async function setPixelOverrideAction(pageId: string, ids: string[]): Promise<TrackingState> {
+  const page = await prisma.page.findUnique({ where: { id: pageId }, include: { brand: { include: { tracking: true } } } });
+  if (!page) return { error: "Halaman tidak ditemukan." };
+  const r = await brandFor(page.brandId);
+  if (!r) return { error: "Tidak diizinkan." };
+  const allowed = new Set([...(page.brand.tracking?.metaPixelIds ?? []), ...(page.brand.tracking?.tiktokPixelIds ?? [])]);
+  const chosen = [...new Set(ids)].filter((id) => allowed.has(id));
+  const pixelOverride = chosen.length === allowed.size ? [] : chosen;
+  if (allowed.size > 0 && chosen.length === 0) return { error: "Pilih minimal satu pixel, atau aktifkan semua." };
+  await prisma.page.update({ where: { id: pageId }, data: { pixelOverride } });
+  invalidateBrandCache(r.brand.slug);
+  await writeAuditLog({ userId: r.user.id, brandId: r.brand.id, action: "page.pixel_override", targetType: "page", targetId: pageId, meta: { pixelOverride } });
+  revalidatePath(`/app/b/${r.brand.slug}/pages/${pageId}`);
+  return { ok: "Pixel halaman ini tersimpan." };
+}

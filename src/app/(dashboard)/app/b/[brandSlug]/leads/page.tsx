@@ -3,9 +3,10 @@ import { Download } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireBrandBySlug } from "@/lib/auth";
 import { PageBody } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { LEAD_STATUSES, LEAD_STATUS_LABEL, type LeadStatusValue } from "@/lib/lead-status";
+import { LEAD_STATUSES, LEAD_STATUS_LABEL } from "@/lib/lead-status";
+import { filterQuery, leadWhere, readLeadFilters } from "@/lib/lead-query";
+import { LeadList } from "@/components/brand/lead-list";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 50;
@@ -14,24 +15,22 @@ export default async function LeadsPage({ params, searchParams }: PageProps<"/ap
   const { brandSlug } = await params;
   const sp = await searchParams;
   const { brand } = await requireBrandBySlug(brandSlug);
-  const status = typeof sp.status === "string" && (LEAD_STATUSES as readonly string[]).includes(sp.status) ? (sp.status as LeadStatusValue) : null;
+  const f = readLeadFilters(sp);
   const pageNo = Math.max(1, Number(sp.hal) || 1);
+  const where = leadWhere(brand.id, f);
 
-  const where = { brandId: brand.id, ...(status ? { status } : { status: { not: "SPAM" as const } }) };
-  const [leads, total, counts] = await Promise.all([
-    prisma.lead.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      skip: (pageNo - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-      include: { page: { select: { title: true } } },
-    }),
+  const [leads, total, counts, pages] = await Promise.all([
+    prisma.lead.findMany({ where, orderBy: { createdAt: "desc" }, skip: (pageNo - 1) * PAGE_SIZE, take: PAGE_SIZE, include: { page: { select: { title: true } } } }),
     prisma.lead.count({ where }),
-    prisma.lead.groupBy({ by: ["status"], where: { brandId: brand.id }, _count: true }),
+    prisma.lead.groupBy({ by: ["status"], where: leadWhere(brand.id, { ...f, status: null }), _count: true }),
+    prisma.page.findMany({ where: { brandId: brand.id }, orderBy: { title: "asc" }, select: { id: true, title: true } }),
   ]);
-  const countOf = (s: string) => counts.find((c) => c.status === s)?._count ?? 0;
+  // Status chip counts respect the other filters; spam is counted separately.
+  const spamCount = await prisma.lead.count({ where: leadWhere(brand.id, { ...f, status: "SPAM" }) });
+  const countOf = (s: string) => (s === "SPAM" ? spamCount : counts.find((c) => c.status === s)?._count ?? 0);
   const base = `/app/b/${brand.slug}/leads`;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const exportQs = (format: string) => filterQuery(f, { format });
 
   return (
     <PageBody>
@@ -40,19 +39,49 @@ export default async function LeadsPage({ params, searchParams }: PageProps<"/ap
           <h1 className="text-lg font-semibold text-ink">Lead</h1>
           <p className="text-sm text-muted-foreground">Data dari block Form lead di halaman {brand.name}.</p>
         </div>
-        <Button asChild variant="outline">
-          <a href={`/api/brands/${brand.id}/leads/export`}>
-            <Download className="size-4" /> Export CSV
-          </a>
-        </Button>
+        <div className="flex gap-2">
+          <Button asChild variant="outline">
+            <a href={`/api/brands/${brand.id}/leads/export${exportQs("xlsx")}`}>
+              <Download className="size-4" /> Excel
+            </a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href={`/api/brands/${brand.id}/leads/export${exportQs("csv")}`}>
+              <Download className="size-4" /> CSV
+            </a>
+          </Button>
+        </div>
       </div>
 
+      <form method="get" className="grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-[1fr_200px_150px_150px_auto]">
+        {f.status ? <input type="hidden" name="status" value={f.status} /> : null}
+        <input name="q" defaultValue={f.q} placeholder="Cari nama, nomor, atau email" aria-label="Cari lead" className="h-9 rounded-md border bg-card px-3 text-sm" />
+        <select name="page" defaultValue={f.page} aria-label="Halaman" className="h-9 rounded-md border bg-card px-3 text-sm">
+          <option value="">Semua halaman</option>
+          {pages.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.title}
+            </option>
+          ))}
+        </select>
+        <input type="date" name="from" defaultValue={f.from} aria-label="Dari tanggal" className="h-9 rounded-md border bg-card px-3 text-sm" />
+        <input type="date" name="to" defaultValue={f.to} aria-label="Sampai tanggal" className="h-9 rounded-md border bg-card px-3 text-sm" />
+        <div className="flex gap-2">
+          <Button type="submit" size="sm" className="h-9">Terapkan</Button>
+          {f.q || f.page || f.from || f.to ? (
+            <Button asChild size="sm" variant="ghost" className="h-9">
+              <Link href={`${base}${filterQuery({ ...f, q: "", page: "", from: "", to: "" })}`}>Reset</Link>
+            </Button>
+          ) : null}
+        </div>
+      </form>
+
       <nav className="flex gap-2 overflow-x-auto pb-1">
-        <Link href={base} className={cn("rounded-full border px-3 py-1 text-sm whitespace-nowrap", !status ? "border-ink bg-ink text-white" : "bg-card hover:bg-muted")}>
-          Semua ({counts.filter((c) => c.status !== "SPAM").reduce((n, c) => n + c._count, 0)})
+        <Link href={`${base}${filterQuery({ ...f, status: null })}`} className={cn("rounded-full border px-3 py-1 text-sm whitespace-nowrap", !f.status ? "border-ink bg-ink text-white" : "bg-card hover:bg-muted")}>
+          Semua ({counts.reduce((n, c) => n + c._count, 0)})
         </Link>
         {LEAD_STATUSES.map((s) => (
-          <Link key={s} href={`${base}?status=${s}`} className={cn("rounded-full border px-3 py-1 text-sm whitespace-nowrap", status === s ? "border-ink bg-ink text-white" : "bg-card hover:bg-muted")}>
+          <Link key={s} href={`${base}${filterQuery({ ...f, status: s })}`} className={cn("rounded-full border px-3 py-1 text-sm whitespace-nowrap", f.status === s ? "border-ink bg-ink text-white" : "bg-card hover:bg-muted")}>
             {LEAD_STATUS_LABEL[s]} ({countOf(s)})
           </Link>
         ))}
@@ -60,39 +89,32 @@ export default async function LeadsPage({ params, searchParams }: PageProps<"/ap
 
       {leads.length === 0 ? (
         <div className="rounded-xl border border-dashed bg-card p-10 text-center text-sm text-muted-foreground">
-          {status ? "Tidak ada lead dengan status ini." : "Belum ada lead. Tambahkan block Form lead di halaman lalu publish."}
+          {f.status || f.q || f.page || f.from || f.to ? "Tidak ada lead yang cocok dengan filter." : "Belum ada lead. Tambahkan block Form lead di halaman lalu publish."}
         </div>
       ) : (
-        <div className="divide-y overflow-hidden rounded-xl border bg-card">
-          {leads.map((l) => {
+        <LeadList
+          brandId={brand.id}
+          base={base}
+          leads={leads.map((l) => {
             const a = l.attribution as Record<string, string>;
-            return (
-              <Link key={l.id} href={`${base}/${l.id}`} className="flex flex-col gap-1 p-4 hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-4">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-ink">{l.name || l.phone || l.email || "Tanpa nama"}</span>
-                    <Badge variant={l.status === "NEW" ? "default" : "secondary"}>{LEAD_STATUS_LABEL[l.status as LeadStatusValue]}</Badge>
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                    {l.phone ? <span>{l.phone}</span> : null}
-                    {l.page ? <span>{l.page.title}</span> : null}
-                    {a?.utm_source ? <span>{a.utm_source}{a.utm_campaign ? ` · ${a.utm_campaign}` : ""}</span> : null}
-                  </div>
-                </div>
-                <time className="text-xs text-muted-foreground">
-                  {l.createdAt.toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" })}
-                </time>
-              </Link>
-            );
+            return {
+              id: l.id,
+              name: l.name || l.phone || l.email || "Tanpa nama",
+              phone: l.phone,
+              status: l.status,
+              page: l.page?.title ?? null,
+              source: a?.utm_source ? `${a.utm_source}${a.utm_campaign ? ` · ${a.utm_campaign}` : ""}` : null,
+              at: l.createdAt.toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" }),
+            };
           })}
-        </div>
+        />
       )}
 
-      {pages > 1 ? (
+      {lastPage > 1 ? (
         <div className="flex items-center justify-center gap-2 text-sm">
-          {pageNo > 1 ? <Link className="rounded-md border bg-card px-3 py-1" href={`${base}?${new URLSearchParams({ ...(status ? { status } : {}), hal: String(pageNo - 1) })}`}>Sebelumnya</Link> : null}
-          <span className="text-muted-foreground">Halaman {pageNo} dari {pages}</span>
-          {pageNo < pages ? <Link className="rounded-md border bg-card px-3 py-1" href={`${base}?${new URLSearchParams({ ...(status ? { status } : {}), hal: String(pageNo + 1) })}`}>Berikutnya</Link> : null}
+          {pageNo > 1 ? <Link className="rounded-md border bg-card px-3 py-1" href={`${base}${filterQuery(f, { hal: String(pageNo - 1) })}`}>Sebelumnya</Link> : null}
+          <span className="text-muted-foreground">Halaman {pageNo} dari {lastPage}</span>
+          {pageNo < lastPage ? <Link className="rounded-md border bg-card px-3 py-1" href={`${base}${filterQuery(f, { hal: String(pageNo + 1) })}`}>Berikutnya</Link> : null}
         </div>
       ) : null}
     </PageBody>

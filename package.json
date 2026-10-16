@@ -25,6 +25,7 @@
     "@puckeditor/core": "0.23.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "exceljs": "^4.4.0",
     "lucide-react": "^1.57.0",
     "nanoid": "^6.0.2",
     "next": "16.2.9",

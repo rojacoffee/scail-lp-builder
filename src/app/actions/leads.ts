@@ -37,3 +37,16 @@ export async function addLeadNoteAction(_prev: { error?: string } | undefined, f
   revalidatePath(`/app/b/${r.lead.brand.slug}/leads`, "layout");
   return { ok: true };
 }
+
+export async function bulkSetLeadStatusAction(brandId: string, leadIds: string[], status: string): Promise<{ error?: string; count?: number }> {
+  const parsed = z.enum(LEAD_STATUSES).safeParse(status);
+  if (!parsed.success || leadIds.length === 0 || leadIds.length > 500) return { error: "Data tidak valid." };
+  const user = await getUserForBrand(brandId);
+  if (!user) return { error: "Tidak diizinkan." };
+  const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId } });
+  // brandId in the filter keeps the update inside this brand even if foreign ids are sent.
+  const res = await prisma.lead.updateMany({ where: { id: { in: leadIds }, brandId }, data: { status: parsed.data } });
+  await writeAuditLog({ userId: user.id, brandId, action: "lead.bulk_status", meta: { status: parsed.data, count: res.count } });
+  revalidatePath(`/app/b/${brand.slug}/leads`, "layout");
+  return { count: res.count };
+}

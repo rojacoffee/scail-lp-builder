@@ -127,6 +127,7 @@ model Brand {
   leads       Lead[]
   auditLogs   AuditLog[]
   domains     Domain[]
+  zones       ZoneOwner[]
 }
 
 model Membership {
@@ -337,4 +338,15 @@ model Domain {
 
   @@index([brandId])
   @@index([zoneName])
+}
+
+/// Which brand owns a Cloudflare zone in Scail's account. Kept when Domain rows
+/// are removed, so an active zone can never be claimed by another brand.
+model ZoneOwner {
+  zoneName  String   @id
+  cfZoneId  String   @unique
+  brandId   String
+  createdAt DateTime @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
 }

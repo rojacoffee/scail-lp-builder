@@ -32,7 +32,7 @@ export async function addDomainAction(_prev: DomainState, formData: FormData): P
   const homePageId = String(formData.get("homePageId") ?? "") || null;
   if (homePageId && !(await prisma.page.findFirst({ where: { id: homePageId, brandId } }))) return { error: "Halaman tidak valid." };
 
-  const res = await addDomain(brandId, String(formData.get("hostname") ?? ""), homePageId);
+  const res = await addDomain(brandId, String(formData.get("hostname") ?? ""), homePageId, { isSuperAdmin: r.user.platformRole === "SUPER_ADMIN" });
   if ("error" in res) return { error: res.error };
   await writeAuditLog({ userId: r.user.id, brandId, action: "domain.add", targetType: "domain", targetId: res.domain.id, meta: { hostname: res.domain.hostname, zone: res.domain.zoneName } });
   revalidatePath(`/app/b/${r.brand.slug}/domains`);

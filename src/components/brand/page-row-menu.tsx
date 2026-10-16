@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -60,6 +62,7 @@ function SettingsDialog({ page, open, onOpenChange }: { page: PageLite; open: bo
 }
 
 export function PageRowMenu({ page, isHome }: { page: PageLite; isHome: boolean }) {
+  const pathname = usePathname();
   const [pending, start] = useTransition();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const run = (fn: () => Promise<void>, msg?: string) =>
@@ -77,6 +80,9 @@ export function PageRowMenu({ page, isHome }: { page: PageLite; isHome: boolean 
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>Pengaturan (nama, slug, SEO)</DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href={`${pathname}/pages/${page.id}`}>Cek tracking &amp; link iklan</Link>
+          </DropdownMenuItem>
           {!isHome ? <DropdownMenuItem onSelect={() => run(() => setHomePageAction(page.id), "Dijadikan halaman utama")}>Jadikan halaman utama</DropdownMenuItem> : null}
           <DropdownMenuItem onSelect={() => run(() => duplicatePageAction(page.id))}>Duplikat</DropdownMenuItem>
           {page.status === "PUBLISHED" ? (

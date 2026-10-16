@@ -34,7 +34,22 @@ export function normalizeHostname(input: string): { hostname: string; zoneName: 
 
 type CfZone = { id: string; name: string; status: string; name_servers?: string[]; original_name_servers?: string[] | null };
 
-export async function addDomain(brandId: string, input: string, homePageId: string | null) {
+const STALE_PENDING_MS = 72 * 60 * 60 * 1000;
+
+/** Release a zone that another brand registered but never activated (anti-squatting). */
+async function releaseIfStale(owner: { zoneName: string; cfZoneId: string; createdAt: Date }): Promise<boolean> {
+  if (Date.now() - owner.createdAt.getTime() < STALE_PENDING_MS) return false;
+  const z = await cf<CfZone>(`/zones/${owner.cfZoneId}`);
+  if (z.ok && z.result.status === "active") return false;
+  if (z.ok) await cf(`/zones/${owner.cfZoneId}`, { method: "DELETE" });
+  await prisma.$transaction([
+    prisma.domain.deleteMany({ where: { cfZoneId: owner.cfZoneId } }),
+    prisma.zoneOwner.delete({ where: { zoneName: owner.zoneName } }),
+  ]);
+  return true;
+}
+
+export async function addDomain(brandId: string, input: string, homePageId: string | null, opts: { isSuperAdmin: boolean }) {
   if (!cloudflareConfigured()) return { error: "Integrasi Cloudflare belum dikonfigurasi." };
   const n = normalizeHostname(input);
   if ("error" in n) return n;
@@ -43,13 +58,16 @@ export async function addDomain(brandId: string, input: string, homePageId: stri
   const count = await prisma.domain.count({ where: { brandId, status: { not: "REMOVED" } } });
   if (count >= MAX_DOMAINS_PER_BRAND) return { error: `Maksimal ${MAX_DOMAINS_PER_BRAND} domain per brand.` };
 
-  // A zone may already exist for another hostname of the same domain.
-  const sibling = await prisma.domain.findFirst({ where: { zoneName: n.zoneName, cfZoneId: { not: null } } });
-  if (sibling && sibling.brandId !== brandId) return { error: "Domain ini sudah dipakai brand lain." };
+  // Zone ownership is permanent per brand: an active zone is never handed to another brand.
+  let owner = await prisma.zoneOwner.findUnique({ where: { zoneName: n.zoneName } });
+  if (owner && owner.brandId !== brandId) {
+    if (!(await releaseIfStale(owner))) return { error: "Domain ini sudah dipakai brand lain. Hubungi admin Scail kalau ini domain milikmu." };
+    owner = null;
+  }
 
   let zone: CfZone | null = null;
-  if (sibling?.cfZoneId) {
-    const r = await cf<CfZone>(`/zones/${sibling.cfZoneId}`);
+  if (owner) {
+    const r = await cf<CfZone>(`/zones/${owner.cfZoneId}`);
     if (r.ok) zone = r.result;
   }
   if (!zone) {
@@ -57,19 +75,24 @@ export async function addDomain(brandId: string, input: string, homePageId: stri
       method: "POST",
       body: JSON.stringify({ name: n.zoneName, account: { id: process.env.CLOUDFLARE_ACCOUNT_ID }, type: "full", jump_start: true }),
     });
-    if (!created.ok) {
-      const msg = created.errors.map((e) => e.message).join("; ");
-      if (/already exists/i.test(msg)) {
-        // Already in Scail's account (e.g. added earlier by hand)? Reuse it.
-        const found = await cf<CfZone[]>(`/zones?name=${encodeURIComponent(n.zoneName)}&account.id=${process.env.CLOUDFLARE_ACCOUNT_ID}`);
-        if (found.ok && found.result[0]) zone = found.result[0];
-        else return { error: "Domain ini sudah terdaftar di akun Cloudflare lain. Hapus dulu dari akun tersebut, lalu coba lagi." };
-      } else {
-        return { error: `Cloudflare menolak domain: ${msg || "alasan tidak diketahui"}` };
-      }
-    } else {
+    if (created.ok) {
       zone = created.result;
+    } else {
+      const msg = created.errors.map((e) => e.message).join("; ");
+      if (!/already exists/i.test(msg)) return { error: `Cloudflare menolak domain: ${msg || "alasan tidak diketahui"}` };
+      // The zone exists but nobody here owns it (added by hand, or in another account).
+      // Only a Super Admin may attach such a zone to a brand.
+      const found = await cf<CfZone[]>(`/zones?name=${encodeURIComponent(n.zoneName)}&account.id=${process.env.CLOUDFLARE_ACCOUNT_ID}`);
+      if (!(found.ok && found.result[0])) return { error: "Domain ini sudah terdaftar di akun Cloudflare lain. Hapus dulu dari akun tersebut, lalu coba lagi." };
+      if (!opts.isSuperAdmin) return { error: "Domain ini sudah ada di Cloudflare Scail. Minta admin Scail untuk menghubungkannya." };
+      if (await prisma.zoneOwner.findUnique({ where: { cfZoneId: found.result[0].id } })) return { error: "Zone ini sudah dimiliki brand lain." };
+      zone = found.result[0];
     }
+    owner = await prisma.zoneOwner.upsert({
+      where: { zoneName: n.zoneName },
+      create: { zoneName: n.zoneName, cfZoneId: zone.id, brandId },
+      update: { cfZoneId: zone.id, brandId },
+    });
   }
 
   const domain = await prisma.domain.create({
@@ -187,8 +210,13 @@ export async function removeDomain(domainId: string) {
       // A zone that never went live holds nobody's DNS yet, so it is safe to delete.
       // An active zone stays: the brand's nameservers still point at it (email, etc.).
       const z = await cf<CfZone>(`/zones/${domain.cfZoneId}`);
-      if (z.ok && z.result.status !== "active") await cf(`/zones/${domain.cfZoneId}`, { method: "DELETE" });
-      else await syncZoneCacheRule(domain.cfZoneId);
+      if (z.ok && z.result.status !== "active") {
+        await cf(`/zones/${domain.cfZoneId}`, { method: "DELETE" });
+        await prisma.zoneOwner.deleteMany({ where: { cfZoneId: domain.cfZoneId } });
+      } else {
+        // Active zone keeps its owner, so no other brand can take the domain over.
+        await syncZoneCacheRule(domain.cfZoneId);
+      }
     } else {
       await syncZoneCacheRule(domain.cfZoneId);
     }
