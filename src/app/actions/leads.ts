@@ -50,3 +50,20 @@ export async function bulkSetLeadStatusAction(brandId: string, leadIds: string[]
   revalidatePath(`/app/b/${brand.slug}/leads`, "layout");
   return { count: res.count };
 }
+
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
+
+/** Who gets an email when a lead comes in (PRD FR-14b). Max 5 addresses. */
+export async function saveLeadNotifyAction(brandId: string, raw: string): Promise<{ error?: string; ok?: string }> {
+  const user = await getUserForBrand(brandId);
+  if (!user) return { error: "Tidak diizinkan." };
+  const emails = [...new Set(raw.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))];
+  const bad = emails.filter((e) => !EMAIL_RE.test(e));
+  if (bad.length) return { error: `Email tidak valid: ${bad.join(", ")}` };
+  if (emails.length > 5) return { error: "Maksimal 5 email penerima." };
+  await prisma.trackingConfig.upsert({ where: { brandId }, create: { brandId, leadNotifyEmails: emails }, update: { leadNotifyEmails: emails } });
+  await writeAuditLog({ userId: user.id, brandId, action: "lead.notify_emails", meta: { count: emails.length } });
+  const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId } });
+  revalidatePath(`/app/b/${brand.slug}/leads`);
+  return { ok: emails.length ? `Notifikasi dikirim ke ${emails.length} email.` : "Notifikasi email dimatikan." };
+}

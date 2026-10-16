@@ -263,3 +263,129 @@ export async function resolveCustomHost(hostname: string): Promise<HostEntry | n
   if (hostCache.size > 2000) hostCache.delete(hostCache.keys().next().value!);
   return entry;
 }
+
+/* ------------------------------------------- CNAME mode (Cloudflare for SaaS) */
+
+// Brand keeps its DNS where it is and adds one CNAME to SAAS_TARGET. Cloudflare
+// for SaaS on zone scail.id issues the certificate and routes the hostname to
+// the fallback origin (connect.scail.id → tunnel). Subdomains only: a CNAME on
+// the bare domain is not allowed by most DNS providers.
+
+export const SAAS_TARGET = process.env.SAAS_CNAME_TARGET || "connect.scail.id";
+
+type CfCustomHostname = {
+  id: string;
+  hostname: string;
+  status: string;
+  ssl?: { status?: string; validation_records?: { txt_name?: string; txt_value?: string; http_url?: string }[] };
+  ownership_verification?: { type?: string; name?: string; value?: string };
+  verification_errors?: string[];
+};
+
+export type DnsInstruction = { type: string; name: string; value: string; note: string };
+
+function instructionsFor(hostname: string, h: CfCustomHostname | null): DnsInstruction[] {
+  const out: DnsInstruction[] = [{ type: "CNAME", name: hostname, value: SAAS_TARGET, note: "Wajib" }];
+  // Only shown while Cloudflare cannot see the CNAME yet; the CNAME alone usually verifies both.
+  if (h && h.status !== "active" && h.ownership_verification?.name && h.ownership_verification.value) {
+    out.push({ type: "TXT", name: h.ownership_verification.name, value: h.ownership_verification.value, note: "Opsional, mempercepat verifikasi" });
+  }
+  for (const r of h?.ssl?.validation_records ?? []) {
+    if (h?.ssl?.status !== "active" && r.txt_name && r.txt_value) out.push({ type: "TXT", name: r.txt_name, value: r.txt_value, note: "Opsional, untuk sertifikat SSL" });
+  }
+  return out;
+}
+
+export async function addSaasDomain(brandId: string, input: string, homePageId: string | null) {
+  if (!cloudflareConfigured()) return { error: "Integrasi Cloudflare belum dikonfigurasi." };
+  const n = normalizeHostname(input);
+  if ("error" in n) return n;
+  if (n.hostname === n.zoneName) {
+    return { error: "Mode CNAME hanya untuk subdomain (mis. promo.nierastudio.id). Untuk domain utama, pakai mode Nameserver." };
+  }
+  if (await prisma.domain.findUnique({ where: { hostname: n.hostname } })) return { error: "Domain ini sudah terdaftar." };
+  const count = await prisma.domain.count({ where: { brandId, status: { not: "REMOVED" } } });
+  if (count >= MAX_DOMAINS_PER_BRAND) return { error: `Maksimal ${MAX_DOMAINS_PER_BRAND} domain per brand.` };
+  const owner = await prisma.zoneOwner.findUnique({ where: { zoneName: n.zoneName } });
+  if (owner && owner.brandId !== brandId) return { error: "Domain ini sudah dipakai brand lain. Hubungi admin Scail kalau ini domain milikmu." };
+
+  const r = await cf<CfCustomHostname>(`/zones/${process.env.CLOUDFLARE_ZONE_ID}/custom_hostnames`, {
+    method: "POST",
+    body: JSON.stringify({ hostname: n.hostname, ssl: { method: "http", type: "dv", settings: { min_tls_version: "1.2" } } }),
+  });
+  if (!r.ok) {
+    const msg = r.errors.map((e) => e.message).join("; ");
+    if (/SSL for SaaS|not been granted/i.test(msg)) return { error: "Mode CNAME belum aktif di Cloudflare Scail. Minta admin mengaktifkan Custom Hostnames." };
+    return { error: `Cloudflare menolak domain: ${msg || "alasan tidak diketahui"}` };
+  }
+  const domain = await prisma.domain.create({
+    data: {
+      brandId,
+      hostname: n.hostname,
+      zoneName: n.zoneName,
+      kind: "SAAS",
+      cfHostnameId: r.result.id,
+      status: "PENDING_DNS",
+      homePageId,
+      dnsInstructions: instructionsFor(n.hostname, r.result),
+    },
+  });
+  await syncSaasCacheRule();
+  return { domain };
+}
+
+export async function checkSaasDomain(domainId: string) {
+  const domain = await prisma.domain.findUnique({ where: { id: domainId } });
+  if (!domain?.cfHostnameId) return { error: "Domain tidak ditemukan." };
+  const r = await cf<CfCustomHostname>(`/zones/${process.env.CLOUDFLARE_ZONE_ID}/custom_hostnames/${domain.cfHostnameId}`);
+  if (!r.ok) {
+    await prisma.domain.update({ where: { id: domainId }, data: { lastCheckedAt: new Date(), lastError: "Tidak bisa membaca status dari Cloudflare." } });
+    return { error: "Tidak bisa membaca status dari Cloudflare." };
+  }
+  const h = r.result;
+  const active = h.status === "active" && h.ssl?.status === "active";
+  const updated = await prisma.domain.update({
+    where: { id: domainId },
+    data: {
+      lastCheckedAt: new Date(),
+      dnsInstructions: instructionsFor(domain.hostname, h),
+      lastError: h.verification_errors?.length ? h.verification_errors.join("; ").slice(0, 300) : null,
+      ...(active && domain.status !== "ACTIVE" ? { status: "ACTIVE", activatedAt: new Date() } : {}),
+    },
+  });
+  if (active) invalidateHostCache();
+  return { domain: updated };
+}
+
+export async function removeSaasDomain(domainId: string) {
+  const domain = await prisma.domain.findUnique({ where: { id: domainId } });
+  if (!domain) return { error: "Domain tidak ditemukan." };
+  if (domain.cfHostnameId) {
+    const r = await cf(`/zones/${process.env.CLOUDFLARE_ZONE_ID}/custom_hostnames/${domain.cfHostnameId}`, { method: "DELETE" });
+    if (!r.ok && r.status !== 404) return { error: "Gagal melepas domain di Cloudflare. Coba lagi." };
+  }
+  await prisma.domain.delete({ where: { id: domainId } });
+  invalidateHostCache();
+  await syncSaasCacheRule();
+  return { ok: true };
+}
+
+/** One cache rule on scail.id covers brand subdomains and every SaaS custom hostname. */
+export async function syncSaasCacheRule() {
+  const r = await cf(`/zones/${process.env.CLOUDFLARE_ZONE_ID}/rulesets/phases/http_request_cache_settings/entrypoint`, {
+    method: "PUT",
+    body: JSON.stringify({
+      rules: [
+        {
+          description: "Scail LP Builder: cache brand landing pages (purged on publish)",
+          expression:
+            '(not http.host in {"scail.id" "www.scail.id" "lp.scail.id"} and http.request.method eq "GET" and not starts_with(http.request.uri.path, "/lpb-lead"))',
+          action: "set_cache_settings",
+          action_parameters: { cache: true, edge_ttl: { mode: "respect_origin" }, browser_ttl: { mode: "respect_origin" } },
+          enabled: true,
+        },
+      ],
+    }),
+  });
+  if (!r.ok) console.error("scail.id cache rule sync failed", r.errors);
+}

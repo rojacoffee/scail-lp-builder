@@ -53,9 +53,15 @@ enum TemplateObjective {
   OTHER
 }
 
+enum DomainKind {
+  ZONE
+  SAAS
+}
+
 enum DomainStatus {
   AWAITING_REVIEW
   PENDING_NS
+  PENDING_DNS
   ACTIVE
   FAILED
   REMOVED
@@ -319,8 +325,14 @@ model Domain {
   id            String       @id @default(cuid())
   brandId       String
   hostname      String       @unique
-  /// Registrable domain that becomes the Cloudflare zone, e.g. nierastudio.id.
+  /// ZONE: nameservers moved to Scail's Cloudflare. SAAS: brand keeps its DNS and adds a CNAME.
+  kind          DomainKind   @default(ZONE)
+  /// Registrable domain, e.g. nierastudio.id (the Cloudflare zone for kind ZONE).
   zoneName      String
+  /// Cloudflare for SaaS custom hostname id (kind SAAS).
+  cfHostnameId  String?
+  /// DNS records the brand must add for kind SAAS (CNAME + any TXT checks).
+  dnsInstructions Json       @default("[]")
   cfZoneId      String?
   status        DomainStatus @default(AWAITING_REVIEW)
   nameServers   String[]     @default([])

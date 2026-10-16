@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { bulkSetLeadStatusAction } from "@/app/actions/leads";
+import { bulkSetLeadStatusAction, saveLeadNotifyAction } from "@/app/actions/leads";
 import { LEAD_STATUSES, LEAD_STATUS_LABEL, type LeadStatusValue } from "@/lib/lead-status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,5 +80,35 @@ export function LeadList({ brandId, base, leads }: { brandId: string; base: stri
         ))}
       </ul>
     </div>
+  );
+}
+
+export function LeadNotifyForm({ brandId, initial }: { brandId: string; initial: string[] }) {
+  const [value, setValue] = useState(initial.join(", "));
+  const [pending, start] = useTransition();
+  return (
+    <form
+      className="flex flex-col gap-2 sm:flex-row sm:items-center"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const res = await saveLeadNotifyAction(brandId, value);
+          if (res.error) toast.error(res.error);
+          else if (res.ok) toast.success(res.ok);
+        });
+      }}
+    >
+      <label htmlFor="notify" className="shrink-0 text-sm text-muted-foreground">Email notifikasi lead baru</label>
+      <input
+        id="notify"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder="owner@brand.com, admin@brand.com"
+        className="h-9 min-w-0 flex-1 rounded-md border bg-card px-3 text-sm"
+      />
+      <Button type="submit" size="sm" variant="outline" className="h-9" disabled={pending}>
+        Simpan
+      </Button>
+    </form>
   );
 }

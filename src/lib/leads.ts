@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { leadFormRateLimit } from "@/lib/rate-limit";
+import { notifyNewLead } from "@/lib/email";
 import { normalizeWaNumber } from "@/blocks/action";
 import { fieldKey, fillTemplate, findLeadForm, type LeadFormProps } from "@/blocks/lead-form";
 import type { PageData } from "@/blocks/render";
@@ -102,7 +103,7 @@ export async function submitLead(brandSlug: string, ip: string, sub: LeadSubmiss
 
   // Bots fill the hidden field. Store as spam and answer as if it worked.
   const isSpam = !!sub.honeypot;
-  await prisma.lead.create({
+  const lead = await prisma.lead.create({
     data: {
       brandId: brand.id,
       pageId: page.id,
@@ -117,6 +118,7 @@ export async function submitLead(brandSlug: string, ip: string, sub: LeadSubmiss
       eventId: sub.eventId,
     },
   });
+  if (!isSpam) notifyNewLead(lead.id);
 
   let redirect: string | null = null;
   if (form.after === "redirect" && /^https?:\/\//i.test(form.redirectUrl ?? "")) redirect = form.redirectUrl;

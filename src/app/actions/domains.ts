@@ -6,7 +6,7 @@ import { getUserForBrand } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { rateLimit } from "@/lib/rate-limit";
 import { invalidateBrandCache } from "@/lib/site";
-import { addDomain, checkDomain, confirmDomain, invalidateHostCache, removeDomain } from "@/lib/domains";
+import { addDomain, addSaasDomain, checkDomain, checkSaasDomain, confirmDomain, invalidateHostCache, removeDomain, removeSaasDomain } from "@/lib/domains";
 
 export type DomainState = { error?: string; ok?: string } | undefined;
 
@@ -32,11 +32,21 @@ export async function addDomainAction(_prev: DomainState, formData: FormData): P
   const homePageId = String(formData.get("homePageId") ?? "") || null;
   if (homePageId && !(await prisma.page.findFirst({ where: { id: homePageId, brandId } }))) return { error: "Halaman tidak valid." };
 
-  const res = await addDomain(brandId, String(formData.get("hostname") ?? ""), homePageId, { isSuperAdmin: r.user.platformRole === "SUPER_ADMIN" });
+  const mode = formData.get("mode") === "cname" ? "cname" : "ns";
+  const hostname = String(formData.get("hostname") ?? "");
+  const res =
+    mode === "cname"
+      ? await addSaasDomain(brandId, hostname, homePageId)
+      : await addDomain(brandId, hostname, homePageId, { isSuperAdmin: r.user.platformRole === "SUPER_ADMIN" });
   if ("error" in res) return { error: res.error };
   await writeAuditLog({ userId: r.user.id, brandId, action: "domain.add", targetType: "domain", targetId: res.domain.id, meta: { hostname: res.domain.hostname, zone: res.domain.zoneName } });
   revalidatePath(`/app/b/${r.brand.slug}/domains`);
-  return { ok: `${res.domain.hostname} ditambahkan. Cek record DNS lama di bawah sebelum lanjut.` };
+  return {
+    ok:
+      mode === "cname"
+        ? `${res.domain.hostname} ditambahkan. Tambahkan record CNAME di bawah pada DNS domain kamu.`
+        : `${res.domain.hostname} ditambahkan. Cek record DNS lama di bawah sebelum lanjut.`,
+  };
 }
 
 export async function confirmDomainAction(domainId: string): Promise<DomainState> {
@@ -52,14 +62,19 @@ export async function checkDomainAction(domainId: string): Promise<DomainState> 
   const r = await domainAccess(domainId);
   if (!r) return { error: "Tidak diizinkan." };
   if (!rateLimit(`domain-check:${domainId}`, 12, 60 * 60_000).ok) return { error: "Terlalu sering dicek. Coba lagi beberapa menit lagi." };
-  const res = await checkDomain(domainId);
+  const res = r.domain.kind === "SAAS" ? await checkSaasDomain(domainId) : await checkDomain(domainId);
   revalidatePath(`/app/b/${r.domain.brand.slug}/domains`);
   if ("error" in res && res.error) return { error: res.error };
   if (res.domain?.status === "ACTIVE") {
     invalidateBrandCache(r.domain.brand.slug);
     return { ok: `${r.domain.hostname} aktif.` };
   }
-  return { ok: "Belum aktif. Perubahan nameserver bisa butuh beberapa menit sampai 24 jam." };
+  return {
+    ok:
+      r.domain.kind === "SAAS"
+        ? "Belum aktif. Pastikan CNAME sudah ditambahkan; verifikasi biasanya beberapa menit."
+        : "Belum aktif. Perubahan nameserver bisa butuh beberapa menit sampai 24 jam.",
+  };
 }
 
 export async function setDomainHomeAction(domainId: string, homePageId: string): Promise<void> {
@@ -76,7 +91,7 @@ export async function setDomainHomeAction(domainId: string, homePageId: string):
 export async function removeDomainAction(domainId: string): Promise<DomainState> {
   const r = await domainAccess(domainId);
   if (!r) return { error: "Tidak diizinkan." };
-  const res = await removeDomain(domainId);
+  const res = r.domain.kind === "SAAS" ? await removeSaasDomain(domainId) : await removeDomain(domainId);
   invalidateBrandCache(r.domain.brand.slug);
   await writeAuditLog({ userId: r.user.id, brandId: r.domain.brandId, action: "domain.remove", targetType: "domain", targetId: domainId, meta: { hostname: r.domain.hostname } });
   revalidatePath(`/app/b/${r.domain.brand.slug}/domains`);

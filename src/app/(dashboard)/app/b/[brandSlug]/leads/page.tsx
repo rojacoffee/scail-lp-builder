@@ -6,7 +6,7 @@ import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { LEAD_STATUSES, LEAD_STATUS_LABEL } from "@/lib/lead-status";
 import { filterQuery, leadWhere, readLeadFilters } from "@/lib/lead-query";
-import { LeadList } from "@/components/brand/lead-list";
+import { LeadList, LeadNotifyForm } from "@/components/brand/lead-list";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 50;
@@ -19,6 +19,7 @@ export default async function LeadsPage({ params, searchParams }: PageProps<"/ap
   const pageNo = Math.max(1, Number(sp.hal) || 1);
   const where = leadWhere(brand.id, f);
 
+  const tracking = await prisma.trackingConfig.findUnique({ where: { brandId: brand.id }, select: { leadNotifyEmails: true } });
   const [leads, total, counts, pages] = await Promise.all([
     prisma.lead.findMany({ where, orderBy: { createdAt: "desc" }, skip: (pageNo - 1) * PAGE_SIZE, take: PAGE_SIZE, include: { page: { select: { title: true } } } }),
     prisma.lead.count({ where }),
@@ -51,6 +52,10 @@ export default async function LeadsPage({ params, searchParams }: PageProps<"/ap
             </a>
           </Button>
         </div>
+      </div>
+
+      <div className="rounded-xl border bg-card p-3">
+        <LeadNotifyForm brandId={brand.id} initial={tracking?.leadNotifyEmails ?? []} />
       </div>
 
       <form method="get" className="grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-[1fr_200px_150px_150px_auto]">

@@ -33,7 +33,7 @@ async function purgeBrandEdge(brandSlug: string) {
     select: {
       slug: true,
       pages: { where: { status: { not: "ARCHIVED" } }, select: { slug: true } },
-      domains: { where: { status: "ACTIVE" }, select: { hostname: true, cfZoneId: true } },
+      domains: { where: { status: "ACTIVE" }, select: { hostname: true, cfZoneId: true, kind: true } },
     },
   });
   if (!brand) return;
@@ -43,7 +43,9 @@ async function purgeBrandEdge(brandSlug: string) {
   await purgeUrls(urls);
   // Custom domains live in their own zones; purge is per zone.
   for (const d of brand.domains) {
-    if (d.cfZoneId) await purgeUrls(paths.map((p) => `https://${d.hostname}/${p}`), d.cfZoneId);
+    // NS domains purge in their own zone; CNAME (SaaS) hostnames are cached under scail.id.
+    const zoneId = d.kind === "SAAS" ? process.env.CLOUDFLARE_ZONE_ID : d.cfZoneId;
+    if (zoneId) await purgeUrls(paths.map((p) => `https://${d.hostname}/${p}`), zoneId);
   }
 }
 

@@ -25,7 +25,7 @@ export default async function DomainsPage({ params }: PageProps<"/app/b/[brandSl
         <h1 className="text-lg font-semibold text-ink">Domain</h1>
         <p className="text-sm text-muted-foreground">
           Semua halaman sudah aktif di <span className="font-medium text-ink">{brandPageUrl(brand.slug, null).replace(/^https?:\/\//, "").replace(/\/$/, "")}</span>. Tambahkan domain sendiri
-          (domain utama atau subdomain) dengan mengganti nameserver ke Cloudflare.
+          (domain utama atau subdomain) dengan mengganti nameserver, atau subdomain lewat satu record CNAME.
         </p>
       </div>
       <section className="rounded-xl border bg-card p-5 md:p-6">
@@ -43,6 +43,8 @@ export default async function DomainsPage({ params }: PageProps<"/app/b/[brandSl
             nameServers: d.nameServers,
             currentNs: d.currentNs,
             homePageId: d.homePageId,
+            kind: d.kind,
+            dnsInstructions: d.dnsInstructions as { type: string; name: string; value: string; note: string }[],
             lastCheckedAt: d.lastCheckedAt?.toISOString() ?? null,
             lastError: d.lastError,
           }}

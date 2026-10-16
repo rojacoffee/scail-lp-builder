@@ -20,6 +20,8 @@ type PageOpt = { id: string; title: string; slug: string };
 type Rec = { id: string; type: string; name: string; content: string; proxied: boolean; priority?: number };
 type D = {
   id: string;
+  kind: string;
+  dnsInstructions: { type: string; name: string; value: string; note: string }[];
   hostname: string;
   zoneName: string;
   status: string;
@@ -33,6 +35,7 @@ type D = {
 const STATUS: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
   AWAITING_REVIEW: { label: "Cek record DNS", variant: "outline" },
   PENDING_NS: { label: "Menunggu nameserver", variant: "secondary" },
+  PENDING_DNS: { label: "Menunggu CNAME", variant: "secondary" },
   ACTIVE: { label: "Aktif", variant: "default" },
   FAILED: { label: "Gagal", variant: "destructive" },
 };
@@ -44,13 +47,42 @@ function report(res: DomainState) {
 
 export function AddDomainForm({ brandId, pages }: { brandId: string; pages: PageOpt[] }) {
   const [state, action, pending] = useActionState<DomainState, FormData>(addDomainAction, undefined);
+  const [mode, setMode] = useState<"ns" | "cname">("ns");
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="brandId" value={brandId} />
+      <input type="hidden" name="mode" value={mode} />
+      <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Cara menghubungkan">
+        {(
+          [
+            ["ns", "Ganti nameserver", "Untuk domain utama atau subdomain. DNS domain pindah ke Cloudflare Scail (record lama disalin)."],
+            ["cname", "Tambah CNAME", "Khusus subdomain. DNS tetap di provider lama, cukup tambah satu record."],
+          ] as const
+        ).map(([value, title, desc]) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={mode === value}
+            onClick={() => setMode(value)}
+            className={`rounded-lg border p-3 text-left text-sm ${mode === value ? "border-brand ring-2 ring-brand/30" : "hover:bg-muted/40"}`}
+          >
+            <div className="font-medium text-ink">{title}</div>
+            <div className="mt-0.5 text-xs text-muted-foreground">{desc}</div>
+          </button>
+        ))}
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="hostname">Domain</Label>
-          <Input id="hostname" name="hostname" placeholder="nierastudio.id atau promo.nierastudio.id" autoCapitalize="none" spellCheck={false} required />
+          <Input
+            id="hostname"
+            name="hostname"
+            placeholder={mode === "ns" ? "nierastudio.id atau promo.nierastudio.id" : "promo.nierastudio.id"}
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+          />
         </div>
         <div className="space-y-2">
           <Label htmlFor="homePageId">Halaman utama domain ini</Label>
@@ -65,8 +97,10 @@ export function AddDomainForm({ brandId, pages }: { brandId: string; pages: Page
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        Halaman lain tetap bisa dibuka dengan link yang sama, mis. domain-kamu.id/order-niera. Nameserver yang diganti selalu milik domain utamanya
-        (mis. nierastudio.id), walaupun yang dipakai subdomain.
+        Halaman lain tetap bisa dibuka dengan link yang sama, mis. domain-kamu.id/order-niera.
+        {mode === "ns"
+          ? " Nameserver yang diganti selalu milik domain utamanya (mis. nierastudio.id), walaupun yang dipakai subdomain. Jangan dicampur dengan nameserver lama."
+          : " Domain utama dan email tidak tersentuh."}
       </p>
       {state?.error ? <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{state.error}</p> : null}
       {state?.ok ? <p className="rounded-md bg-success/10 px-3 py-2 text-sm text-ink">{state.ok}</p> : null}
@@ -113,7 +147,10 @@ export function DomainCard({ domain, records, pages }: { domain: D; records: Rec
             <span className="text-base font-semibold text-ink">{domain.hostname}</span>
             <Badge variant={status.variant}>{status.label}</Badge>
           </div>
-          {domain.hostname !== domain.zoneName ? <p className="text-xs text-muted-foreground">Domain utama: {domain.zoneName}</p> : null}
+          <p className="text-xs text-muted-foreground">
+            {domain.kind === "SAAS" ? "Mode CNAME" : "Mode nameserver"}
+            {domain.hostname !== domain.zoneName ? ` · domain utama: ${domain.zoneName}` : ""}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {domain.status === "ACTIVE" ? (
@@ -186,6 +223,48 @@ export function DomainCard({ domain, records, pages }: { domain: D; records: Rec
           </label>
           <Button disabled={!confirmed || pending} onClick={() => start(async () => report(await confirmDomainAction(domain.id)))}>
             {pending ? <Loader2 className="size-4 animate-spin" /> : null} Lanjut, tampilkan nameserver
+          </Button>
+        </div>
+      ) : null}
+
+      {domain.status === "PENDING_DNS" ? (
+        <div className="space-y-3">
+          <p className="text-sm text-ink">
+            Buka pengaturan DNS {domain.zoneName} di provider domain kamu, lalu tambahkan record berikut. Nameserver tidak perlu diubah.
+          </p>
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full text-xs">
+              <thead className="bg-muted text-left text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Tipe</th>
+                  <th className="px-3 py-2 font-medium">Nama / Host</th>
+                  <th className="px-3 py-2 font-medium">Nilai / Target</th>
+                  <th className="px-3 py-2 font-medium"></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {domain.dnsInstructions.map((r, i) => (
+                  <tr key={i}>
+                    <td className="px-3 py-2 font-mono">{r.type}</td>
+                    <td className="px-3 py-2">
+                      <CopyLine value={r.type === "CNAME" ? r.name.replace(`.${domain.zoneName}`, "") : r.name} />
+                    </td>
+                    <td className="px-3 py-2">
+                      <CopyLine value={r.value} />
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">{r.note}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Di sebagian provider, kolom Nama cukup diisi bagian depannya saja (mis. <span className="font-mono">promo</span>). Kalau DNS kamu di Cloudflare,
+            matikan proxy (awan abu-abu) untuk record ini.
+            {domain.lastCheckedAt ? ` · dicek ${new Date(domain.lastCheckedAt).toLocaleString("id-ID")}` : ""}
+          </p>
+          <Button variant="outline" disabled={pending} onClick={() => start(async () => report(await checkDomainAction(domain.id)))}>
+            {pending ? <Loader2 className="size-4 animate-spin" /> : null} Cek status sekarang
           </Button>
         </div>
       ) : null}
