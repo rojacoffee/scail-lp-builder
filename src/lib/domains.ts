@@ -37,16 +37,33 @@ type CfZone = { id: string; name: string; status: string; name_servers?: string[
 const STALE_PENDING_MS = 72 * 60 * 60 * 1000;
 
 /** Release a zone that another brand registered but never activated (anti-squatting). */
-async function releaseIfStale(owner: { zoneName: string; cfZoneId: string; createdAt: Date }): Promise<boolean> {
+// Fails closed: anything short of a definite "never went live" keeps the owner.
+async function releaseIfStale(owner: { zoneName: string; cfZoneId: string; brandId: string; createdAt: Date }): Promise<boolean> {
   if (Date.now() - owner.createdAt.getTime() < STALE_PENDING_MS) return false;
-  const z = await cf<CfZone>(`/zones/${owner.cfZoneId}`);
-  if (z.ok && z.result.status === "active") return false;
-  if (z.ok) await cf(`/zones/${owner.cfZoneId}`, { method: "DELETE" });
-  await prisma.$transaction([
-    prisma.domain.deleteMany({ where: { cfZoneId: owner.cfZoneId } }),
-    prisma.zoneOwner.delete({ where: { zoneName: owner.zoneName } }),
-  ]);
-  return true;
+  if (await prisma.domain.count({ where: { cfZoneId: owner.cfZoneId, OR: [{ status: "ACTIVE" }, { activatedAt: { not: null } }] } })) return false;
+
+  let z: Awaited<ReturnType<typeof cf<CfZone>>>;
+  try {
+    z = await cf<CfZone>(`/zones/${owner.cfZoneId}`);
+  } catch {
+    return false;
+  }
+  const gone = z.status === 404;
+  const pending = z.ok && z.result.status !== "active";
+  if (!gone && !pending) return false;
+  if (pending) {
+    const del = await cf(`/zones/${owner.cfZoneId}`, { method: "DELETE" }).catch(() => null);
+    if (!del?.ok && del?.status !== 404) return false;
+  }
+  return prisma.$transaction(async (tx) => {
+    // Re-check inside the transaction: same owner, still stale, still never active.
+    const current = await tx.zoneOwner.findUnique({ where: { zoneName: owner.zoneName } });
+    if (!current || current.brandId !== owner.brandId || current.cfZoneId !== owner.cfZoneId) return false;
+    if (await tx.domain.count({ where: { cfZoneId: owner.cfZoneId, OR: [{ status: "ACTIVE" }, { activatedAt: { not: null } }] } })) return false;
+    await tx.domain.deleteMany({ where: { cfZoneId: owner.cfZoneId } });
+    await tx.zoneOwner.delete({ where: { zoneName: owner.zoneName } });
+    return true;
+  });
 }
 
 export async function addDomain(brandId: string, input: string, homePageId: string | null, opts: { isSuperAdmin: boolean }) {
