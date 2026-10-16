@@ -130,6 +130,8 @@ model Brand {
   name            String
   logoAssetId     String?
   defaultWaNumber String?
+  /// Brand strategy the AI optimizer treats as authoritative (objective, key event, style).
+  playbook        String?
   homePageId      String?  @unique
   active          Boolean  @default(true)
   createdAt       DateTime @default(now())
@@ -147,6 +149,7 @@ model Brand {
   zones       ZoneOwner[]
   notifyRecipients NotifyRecipient[]
   experiments Experiment[]
+  aiReviews   AiReview[]
 }
 
 model Membership {
@@ -204,6 +207,7 @@ model Page {
   domainHomes      Domain[]
   variants         ExperimentVariant[]
   controlOf        Experiment[]        @relation("ExperimentControl")
+  aiReviews        AiReview[]
 
   @@unique([brandId, slug])
   @@index([brandId, status])
@@ -429,4 +433,29 @@ model ExperimentVariant {
   page       Page       @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
   @@unique([experimentId, pageId])
+}
+
+/// One AI optimizer run for a page (PRD FR-31): the data it saw and what it said.
+model AiReview {
+  id          String   @id @default(cuid())
+  brandId     String
+  pageId      String
+  versionId   String?
+  rangeFrom   String
+  rangeTo     String
+  model       String
+  status      String   @default("DONE")
+  /// Compact context sent to the model (structure + metrics), kept for audit.
+  input       Json
+  /// Parsed result: score, verdict, findings, suggestions with apply ops.
+  output      Json?
+  error       String?
+  appliedIds  String[] @default([])
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  page  Page  @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId, createdAt])
 }
