@@ -6,17 +6,35 @@ import { DEFAULT_ROOT, googleFontHref, rootStyle, type RootProps } from "@/block
 import { isImage } from "@/blocks/media";
 import { brandPageUrl } from "@/lib/hosts";
 import { pixelHeadHtml } from "@/lib/tracking";
+import { purgeUrls } from "@/lib/cloudflare";
 import { escapeHtml, renderToHtml, styleToString } from "@/lib/html";
 
 // Published pages are rendered to a full HTML string (no React runtime on the
 // client) and kept in a per-process cache until the next publish (PRD §6.4).
 
 type CacheEntry = { html: string; status: number };
-const cache = new Map<string, CacheEntry>();
+// Next bundles route handlers and server actions separately, so a module-level
+// Map would exist once per bundle and invalidation from an action would miss the
+// copy used by the page route. Keep one cache per process on globalThis.
+const globalCache = globalThis as unknown as { __lpbSiteCache?: Map<string, CacheEntry> };
+const cache = (globalCache.__lpbSiteCache ??= new Map<string, CacheEntry>());
 const MAX_ENTRIES = 500;
 
+/** Drop a brand's rendered pages here and at the Cloudflare edge. */
 export function invalidateBrandCache(brandSlug: string) {
   for (const key of cache.keys()) if (key.startsWith(`${brandSlug}|`)) cache.delete(key);
+  void purgeBrandEdge(brandSlug).catch((e) => console.error("edge purge failed", brandSlug, e));
+}
+
+async function purgeBrandEdge(brandSlug: string) {
+  const brand = await prisma.brand.findUnique({
+    where: { slug: brandSlug },
+    select: { slug: true, pages: { where: { status: { not: "ARCHIVED" } }, select: { slug: true } } },
+  });
+  if (!brand) return;
+  // Every page plus the bare host (home page); unpublished pages too, so their 404 replaces the cached copy.
+  const urls = [brandPageUrl(brand.slug, null), ...brand.pages.map((p) => brandPageUrl(brand.slug, p.slug))].filter((u) => u.startsWith("https://"));
+  await purgeUrls(urls);
 }
 
 function absolute(url: string, origin: string): string {
