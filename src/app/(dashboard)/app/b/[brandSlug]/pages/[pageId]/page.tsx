@@ -123,7 +123,7 @@ export default async function PageTrackingPage({ params }: PageProps<"/app/b/[br
         </div>
       </section>
 
-      <section className="rounded-xl border bg-card p-5 md:p-6">
+      <section id="link-iklan" className="scroll-mt-4 rounded-xl border bg-card p-5 md:p-6">
         <h2 className="font-semibold text-ink">Buat link iklan (UTM)</h2>
         <p className="mb-4 text-sm text-muted-foreground">Tempel hasilnya di kolom Website URL iklan. UTM ikut diteruskan ke link Shopee/Tokopedia dan tercatat di lead.</p>
         <UtmBuilder bases={bases} pageSlug={page.slug} />

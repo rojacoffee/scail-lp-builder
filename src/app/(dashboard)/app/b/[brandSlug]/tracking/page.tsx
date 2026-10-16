@@ -4,6 +4,7 @@ import { PageBody } from "@/components/page-header";
 import { PixelForm } from "@/components/brand/pixel-form";
 import { CustomCodes } from "@/components/brand/custom-codes";
 import { readCapiTokens } from "@/lib/capi";
+import { TrackingOverview } from "@/components/brand/tracking-overview";
 
 export default async function TrackingPage({ params }: PageProps<"/app/b/[brandSlug]/tracking">) {
   const { brandSlug } = await params;
@@ -14,6 +15,7 @@ export default async function TrackingPage({ params }: PageProps<"/app/b/[brandS
   ]);
   return (
     <PageBody>
+      <TrackingOverview brand={brand} />
       <section className="rounded-xl border bg-card p-5 md:p-6">
         <h2 className="font-semibold text-ink">Pixel</h2>
         <p className="mb-5 text-sm text-muted-foreground">
