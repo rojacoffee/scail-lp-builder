@@ -24,11 +24,11 @@ export async function cf<T = unknown>(path: string, init: RequestInit = {}): Pro
 }
 
 /** Purge exact URLs from the edge cache, in batches of 30 (Free plan limit per call). */
-export async function purgeUrls(urls: string[]): Promise<void> {
+export async function purgeUrls(urls: string[], zoneId = process.env.CLOUDFLARE_ZONE_ID): Promise<void> {
   if (!cloudflareConfigured() || urls.length === 0) return;
   for (let i = 0; i < urls.length; i += 30) {
     const files = urls.slice(i, i + 30);
-    const r = await cf(`/zones/${process.env.CLOUDFLARE_ZONE_ID}/purge_cache`, { method: "POST", body: JSON.stringify({ files }) }).catch(
+    const r = await cf(`/zones/${zoneId}/purge_cache`, { method: "POST", body: JSON.stringify({ files }) }).catch(
       (e: unknown) => ({ ok: false, errors: [{ message: String(e) }] }),
     );
     if (!r.ok) console.error("cloudflare purge failed", files, r.errors);

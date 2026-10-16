@@ -28,18 +28,15 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (target.kind === "custom") {
-    // Custom domains arrive in Phase 2 (PRD §4.8).
+  // Brand and custom hosts: never expose dashboard or API routes here.
+  if (pathname.startsWith("/app") || pathname.startsWith("/api") || pathname.startsWith("/login") || pathname.startsWith("/site-render")) {
     return new NextResponse("Not found", { status: 404 });
   }
 
-  // Brand host: never expose dashboard or API routes here.
-  if (pathname.startsWith("/app") || pathname.startsWith("/api") || pathname.startsWith("/login")) {
-    return new NextResponse("Not found", { status: 404 });
-  }
-
+  // Custom domains (PRD §4.8) pass the hostname; the route resolves it to a brand.
+  const site = target.kind === "custom" ? target.hostname : target.brandSlug;
   const url = request.nextUrl.clone();
-  url.pathname = `/site-render/${target.brandSlug}${pathname === "/" ? "" : pathname}`;
+  url.pathname = `/site-render/${site}${pathname === "/" ? "" : pathname}`;
   return NextResponse.rewrite(url);
 }
 

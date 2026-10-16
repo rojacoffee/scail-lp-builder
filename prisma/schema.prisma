@@ -53,6 +53,14 @@ enum TemplateObjective {
   OTHER
 }
 
+enum DomainStatus {
+  AWAITING_REVIEW
+  PENDING_NS
+  ACTIVE
+  FAILED
+  REMOVED
+}
+
 enum LeadStatus {
   NEW
   CONTACTED
@@ -118,6 +126,7 @@ model Brand {
   customCodes CustomCode[]
   leads       Lead[]
   auditLogs   AuditLog[]
+  domains     Domain[]
 }
 
 model Membership {
@@ -172,6 +181,7 @@ model Page {
   publishedVersion PageVersion?  @relation("PublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
   customCodes      CustomCode[]
   leads            Lead[]
+  domainHomes      Domain[]
 
   @@unique([brandId, slug])
   @@index([brandId, status])
@@ -300,4 +310,31 @@ model AuditLog {
 
   @@index([brandId, createdAt])
   @@index([action, createdAt])
+}
+
+/// A brand-owned hostname served through a Cloudflare zone in Scail's account
+/// (NS delegation). PRD §4.8.
+model Domain {
+  id            String       @id @default(cuid())
+  brandId       String
+  hostname      String       @unique
+  /// Registrable domain that becomes the Cloudflare zone, e.g. nierastudio.id.
+  zoneName      String
+  cfZoneId      String?
+  status        DomainStatus @default(AWAITING_REVIEW)
+  nameServers   String[]     @default([])
+  /// NS currently published at the registrar (last check), for display.
+  currentNs     String[]     @default([])
+  homePageId    String?
+  lastError     String?
+  lastCheckedAt DateTime?
+  activatedAt   DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  brand    Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  homePage Page? @relation(fields: [homePageId], references: [id], onDelete: SetNull)
+
+  @@index([brandId])
+  @@index([zoneName])
 }

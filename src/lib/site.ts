@@ -7,6 +7,7 @@ import { isImage } from "@/blocks/media";
 import { brandPageUrl } from "@/lib/hosts";
 import { pixelHeadHtml } from "@/lib/tracking";
 import { purgeUrls } from "@/lib/cloudflare";
+import { resolveCustomHost } from "@/lib/domains";
 import { escapeHtml, renderToHtml, styleToString } from "@/lib/html";
 
 // Published pages are rendered to a full HTML string (no React runtime on the
@@ -29,30 +30,53 @@ export function invalidateBrandCache(brandSlug: string) {
 async function purgeBrandEdge(brandSlug: string) {
   const brand = await prisma.brand.findUnique({
     where: { slug: brandSlug },
-    select: { slug: true, pages: { where: { status: { not: "ARCHIVED" } }, select: { slug: true } } },
+    select: {
+      slug: true,
+      pages: { where: { status: { not: "ARCHIVED" } }, select: { slug: true } },
+      domains: { where: { status: "ACTIVE" }, select: { hostname: true, cfZoneId: true } },
+    },
   });
   if (!brand) return;
   // Every page plus the bare host (home page); unpublished pages too, so their 404 replaces the cached copy.
+  const paths = ["", ...brand.pages.map((p) => p.slug)];
   const urls = [brandPageUrl(brand.slug, null), ...brand.pages.map((p) => brandPageUrl(brand.slug, p.slug))].filter((u) => u.startsWith("https://"));
   await purgeUrls(urls);
+  // Custom domains live in their own zones; purge is per zone.
+  for (const d of brand.domains) {
+    if (d.cfZoneId) await purgeUrls(paths.map((p) => `https://${d.hostname}/${p}`), d.cfZoneId);
+  }
 }
 
 function absolute(url: string, origin: string): string {
   return /^https?:\/\//.test(url) ? url : `${origin}${url}`;
 }
 
-export async function renderPublishedPage(brandSlug: string, path: string[]): Promise<CacheEntry> {
-  const key = `${brandSlug}|${path.join("/")}`;
+/** Serve a page for a brand subdomain or, when `site` contains a dot, a custom domain. */
+export async function renderPublishedPage(site: string, path: string[]): Promise<CacheEntry> {
+  let brandSlug = site;
+  let customHost: { hostname: string; homePageId: string | null } | null = null;
+  if (site.includes(".")) {
+    const resolved = await resolveCustomHost(site);
+    if (!resolved) return notFoundPage();
+    brandSlug = resolved.brandSlug;
+    customHost = { hostname: site, homePageId: resolved.homePageId };
+  }
+  // Keys start with the brand slug so invalidateBrandCache covers custom hosts too.
+  const key = `${brandSlug}|${customHost?.hostname ?? ""}|${path.join("/")}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
-  const entry = await buildPage(brandSlug, path);
+  const entry = await buildPage(brandSlug, path, customHost);
   if (cache.size >= MAX_ENTRIES) cache.delete(cache.keys().next().value!);
   cache.set(key, entry);
   return entry;
 }
 
-async function buildPage(brandSlug: string, path: string[]): Promise<CacheEntry> {
+async function buildPage(
+  brandSlug: string,
+  path: string[],
+  customHost: { hostname: string; homePageId: string | null } | null,
+): Promise<CacheEntry> {
   const brand = await prisma.brand.findUnique({
     where: { slug: brandSlug },
     include: { tracking: true },
@@ -62,7 +86,10 @@ async function buildPage(brandSlug: string, path: string[]): Promise<CacheEntry>
   // Pages live at one level: /{slug}. The bare host serves the brand home page.
   if (path.length > 1) return notFoundPage();
   const page = await prisma.page.findFirst({
-    where: path.length === 0 ? { id: brand.homePageId ?? "__none__", brandId: brand.id } : { brandId: brand.id, slug: path[0] },
+    where:
+      path.length === 0
+        ? { id: (customHost ? customHost.homePageId ?? brand.homePageId : brand.homePageId) ?? "__none__", brandId: brand.id }
+        : { brandId: brand.id, slug: path[0] },
     include: { publishedVersion: true },
   });
   if (!page || page.status !== "PUBLISHED" || !page.publishedVersion) return notFoundPage();
@@ -94,7 +121,10 @@ async function buildPage(brandSlug: string, path: string[]): Promise<CacheEntry>
   const bodyCode = codes.filter((c) => c.position === "BODY_END").map((c) => c.html).join("\n");
 
   const title = root.title || page.title;
-  const canonical = brandPageUrl(brand.slug, page.id === brand.homePageId ? null : page.slug);
+  const homeId = customHost ? customHost.homePageId ?? brand.homePageId : brand.homePageId;
+  const canonical = customHost
+    ? `https://${customHost.hostname}/${page.id === homeId ? "" : page.slug}`
+    : brandPageUrl(brand.slug, page.id === brand.homePageId ? null : page.slug);
   // Origin comes from configuration, never from request headers, because the HTML is cached.
   const origin = new URL(canonical).origin;
   const font = googleFontHref(root.font);

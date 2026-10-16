@@ -1,0 +1,220 @@
+import "server-only";
+import { resolveNs } from "node:dns/promises";
+import { parse } from "tldts";
+import { prisma } from "@/lib/prisma";
+import { cf, cloudflareConfigured } from "@/lib/cloudflare";
+
+// Custom domains by NS delegation (PRD §4.8, merchant.id style): the brand's
+// registrable domain becomes a Cloudflare zone in Scail's account, the brand
+// switches its nameservers, and we point the chosen hostname (apex or any
+// subdomain) at the tunnel. Universal SSL covers the zone automatically.
+
+export const TUNNEL_TARGET = `${process.env.CLOUDFLARE_TUNNEL_ID ?? "f215548a-3480-461e-8a29-a8a171f47de4"}.cfargotunnel.com`;
+const MAX_DOMAINS_PER_BRAND = 5;
+
+export type ZoneRecord = { id: string; type: string; name: string; content: string; proxied: boolean; priority?: number };
+
+export function normalizeHostname(input: string): { hostname: string; zoneName: string } | { error: string } {
+  let raw = input.trim().toLowerCase();
+  if (!raw) return { error: "Domain wajib diisi." };
+  if (!/^[a-z]+:\/\//.test(raw)) raw = `https://${raw}`;
+  let host: string;
+  try {
+    host = new URL(raw).hostname.replace(/\.$/, "");
+  } catch {
+    return { error: "Format domain tidak valid." };
+  }
+  const p = parse(host);
+  if (p.isIp || !p.domain || !p.isIcann || !p.publicSuffix) return { error: "Domain tidak valid. Contoh: nierastudio.id atau lp.nierastudio.id" };
+  const root = (process.env.ROOT_DOMAIN ?? "scail.id").toLowerCase();
+  if (p.domain === root) return { error: `Subdomain ${root} sudah otomatis tersedia, tidak perlu ditambahkan.` };
+  if (host.length > 200) return { error: "Domain terlalu panjang." };
+  return { hostname: host, zoneName: p.domain };
+}
+
+type CfZone = { id: string; name: string; status: string; name_servers?: string[]; original_name_servers?: string[] | null };
+
+export async function addDomain(brandId: string, input: string, homePageId: string | null) {
+  if (!cloudflareConfigured()) return { error: "Integrasi Cloudflare belum dikonfigurasi." };
+  const n = normalizeHostname(input);
+  if ("error" in n) return n;
+
+  if (await prisma.domain.findUnique({ where: { hostname: n.hostname } })) return { error: "Domain ini sudah terdaftar." };
+  const count = await prisma.domain.count({ where: { brandId, status: { not: "REMOVED" } } });
+  if (count >= MAX_DOMAINS_PER_BRAND) return { error: `Maksimal ${MAX_DOMAINS_PER_BRAND} domain per brand.` };
+
+  // A zone may already exist for another hostname of the same domain.
+  const sibling = await prisma.domain.findFirst({ where: { zoneName: n.zoneName, cfZoneId: { not: null } } });
+  if (sibling && sibling.brandId !== brandId) return { error: "Domain ini sudah dipakai brand lain." };
+
+  let zone: CfZone | null = null;
+  if (sibling?.cfZoneId) {
+    const r = await cf<CfZone>(`/zones/${sibling.cfZoneId}`);
+    if (r.ok) zone = r.result;
+  }
+  if (!zone) {
+    const created = await cf<CfZone>("/zones", {
+      method: "POST",
+      body: JSON.stringify({ name: n.zoneName, account: { id: process.env.CLOUDFLARE_ACCOUNT_ID }, type: "full", jump_start: true }),
+    });
+    if (!created.ok) {
+      const msg = created.errors.map((e) => e.message).join("; ");
+      if (/already exists/i.test(msg)) {
+        // Already in Scail's account (e.g. added earlier by hand)? Reuse it.
+        const found = await cf<CfZone[]>(`/zones?name=${encodeURIComponent(n.zoneName)}&account.id=${process.env.CLOUDFLARE_ACCOUNT_ID}`);
+        if (found.ok && found.result[0]) zone = found.result[0];
+        else return { error: "Domain ini sudah terdaftar di akun Cloudflare lain. Hapus dulu dari akun tersebut, lalu coba lagi." };
+      } else {
+        return { error: `Cloudflare menolak domain: ${msg || "alasan tidak diketahui"}` };
+      }
+    } else {
+      zone = created.result;
+    }
+  }
+
+  const domain = await prisma.domain.create({
+    data: {
+      brandId,
+      hostname: n.hostname,
+      zoneName: n.zoneName,
+      cfZoneId: zone.id,
+      nameServers: zone.name_servers ?? [],
+      status: "AWAITING_REVIEW",
+      homePageId,
+    },
+  });
+  return { domain };
+}
+
+export async function listZoneRecords(zoneId: string): Promise<ZoneRecord[]> {
+  const r = await cf<ZoneRecord[]>(`/zones/${zoneId}/dns_records?per_page=500`);
+  return r.ok ? r.result.map(({ id, type, name, content, proxied, priority }) => ({ id, type, name, content, proxied, priority })) : [];
+}
+
+/** Point the hostname at the tunnel, replacing any A/AAAA/CNAME on that exact name. */
+export async function confirmDomain(domainId: string) {
+  const domain = await prisma.domain.findUnique({ where: { id: domainId } });
+  if (!domain?.cfZoneId) return { error: "Domain tidak ditemukan." };
+  const records = await listZoneRecords(domain.cfZoneId);
+  for (const rec of records) {
+    if (rec.name === domain.hostname && ["A", "AAAA", "CNAME"].includes(rec.type) && rec.content !== TUNNEL_TARGET) {
+      const del = await cf(`/zones/${domain.cfZoneId}/dns_records/${rec.id}`, { method: "DELETE" });
+      if (!del.ok) return { error: `Gagal menghapus record lama ${rec.type} ${rec.name}.` };
+    }
+  }
+  if (!records.some((r) => r.name === domain.hostname && r.type === "CNAME" && r.content === TUNNEL_TARGET)) {
+    const add = await cf(`/zones/${domain.cfZoneId}/dns_records`, {
+      method: "POST",
+      body: JSON.stringify({ type: "CNAME", name: domain.hostname, content: TUNNEL_TARGET, proxied: true, comment: "Scail LP Builder" }),
+    });
+    if (!add.ok) return { error: `Gagal membuat record: ${add.errors.map((e) => e.message).join("; ")}` };
+  }
+  await syncZoneCacheRule(domain.cfZoneId);
+  await prisma.domain.update({ where: { id: domainId }, data: { status: "PENDING_NS", lastError: null } });
+  return checkDomain(domainId);
+}
+
+/** Edge-cache the brand's hostnames in this zone; purge happens on publish. */
+export async function syncZoneCacheRule(zoneId: string) {
+  const hosts = (await prisma.domain.findMany({ where: { cfZoneId: zoneId, status: { not: "REMOVED" } }, select: { hostname: true } })).map((d) => d.hostname);
+  if (hosts.length === 0) return;
+  const set = hosts.map((h) => JSON.stringify(h)).join(" ");
+  const r = await cf(`/zones/${zoneId}/rulesets/phases/http_request_cache_settings/entrypoint`, {
+    method: "PUT",
+    body: JSON.stringify({
+      rules: [
+        {
+          description: "Scail LP Builder: cache landing pages (purged on publish)",
+          expression: `(http.host in {${set}} and http.request.method eq "GET" and not starts_with(http.request.uri.path, "/lpb-lead"))`,
+          action: "set_cache_settings",
+          action_parameters: { cache: true, edge_ttl: { mode: "respect_origin" }, browser_ttl: { mode: "respect_origin" } },
+          enabled: true,
+        },
+      ],
+    }),
+  });
+  if (!r.ok) console.error("cache rule sync failed", zoneId, r.errors);
+}
+
+export async function checkDomain(domainId: string) {
+  const domain = await prisma.domain.findUnique({ where: { id: domainId } });
+  if (!domain?.cfZoneId) return { error: "Domain tidak ditemukan." };
+  const r = await cf<CfZone>(`/zones/${domain.cfZoneId}`);
+  let currentNs: string[] = [];
+  try {
+    currentNs = (await resolveNs(domain.zoneName)).map((s) => s.toLowerCase()).sort();
+  } catch {
+    // NXDOMAIN or resolver hiccup: keep empty.
+  }
+  if (!r.ok) {
+    await prisma.domain.update({ where: { id: domainId }, data: { lastCheckedAt: new Date(), currentNs, lastError: "Tidak bisa membaca status dari Cloudflare." } });
+    return { error: "Tidak bisa membaca status dari Cloudflare." };
+  }
+  const zone = r.result;
+  if (zone.status !== "active" && domain.status === "PENDING_NS") {
+    // Ask Cloudflare to re-check NS now instead of waiting for its own schedule (rate limited on their side).
+    await cf(`/zones/${domain.cfZoneId}/activation_check`, { method: "PUT" }).catch(() => null);
+  }
+  const active = zone.status === "active" && domain.status !== "AWAITING_REVIEW";
+  const updated = await prisma.domain.update({
+    where: { id: domainId },
+    data: {
+      nameServers: zone.name_servers ?? domain.nameServers,
+      currentNs,
+      lastCheckedAt: new Date(),
+      lastError: null,
+      ...(active && domain.status !== "ACTIVE" ? { status: "ACTIVE", activatedAt: new Date() } : {}),
+    },
+  });
+  if (active) invalidateHostCache();
+  return { domain: updated };
+}
+
+export async function removeDomain(domainId: string) {
+  const domain = await prisma.domain.findUnique({ where: { id: domainId } });
+  if (!domain) return { error: "Domain tidak ditemukan." };
+  if (domain.cfZoneId) {
+    const records = await listZoneRecords(domain.cfZoneId);
+    for (const rec of records.filter((x) => x.name === domain.hostname && x.content === TUNNEL_TARGET)) {
+      await cf(`/zones/${domain.cfZoneId}/dns_records/${rec.id}`, { method: "DELETE" });
+    }
+  }
+  await prisma.domain.delete({ where: { id: domainId } });
+  invalidateHostCache();
+  if (domain.cfZoneId) {
+    const others = await prisma.domain.count({ where: { cfZoneId: domain.cfZoneId } });
+    if (others === 0) {
+      // A zone that never went live holds nobody's DNS yet, so it is safe to delete.
+      // An active zone stays: the brand's nameservers still point at it (email, etc.).
+      const z = await cf<CfZone>(`/zones/${domain.cfZoneId}`);
+      if (z.ok && z.result.status !== "active") await cf(`/zones/${domain.cfZoneId}`, { method: "DELETE" });
+      else await syncZoneCacheRule(domain.cfZoneId);
+    } else {
+      await syncZoneCacheRule(domain.cfZoneId);
+    }
+  }
+  return { ok: true };
+}
+
+/* ---------------------------------------------------- host → brand lookup */
+
+type HostEntry = { brandSlug: string; homePageId: string | null };
+type Cached = { entry: HostEntry | null; at: number };
+const g = globalThis as unknown as { __lpbHostCache?: Map<string, Cached> };
+const hostCache = (g.__lpbHostCache ??= new Map());
+const HOST_TTL_MS = 60_000;
+
+export function invalidateHostCache() {
+  hostCache.clear();
+}
+
+/** Active custom domain → brand. Unknown hosts are cached too, for the same TTL. */
+export async function resolveCustomHost(hostname: string): Promise<HostEntry | null> {
+  const hit = hostCache.get(hostname);
+  if (hit && Date.now() - hit.at < HOST_TTL_MS) return hit.entry;
+  const d = await prisma.domain.findUnique({ where: { hostname }, include: { brand: { select: { slug: true, active: true } } } });
+  const entry = d && d.status === "ACTIVE" && d.brand.active ? { brandSlug: d.brand.slug, homePageId: d.homePageId } : null;
+  hostCache.set(hostname, { entry, at: Date.now() });
+  if (hostCache.size > 2000) hostCache.delete(hostCache.keys().next().value!);
+  return entry;
+}
