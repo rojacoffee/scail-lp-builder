@@ -12,6 +12,8 @@ const TYPES: Record<string, string> = {
 export async function GET(_req: Request, ctx: RouteContext<"/lpb-media/[...key]">) {
   const { key } = await ctx.params;
   const joined = key.join("/");
+  // Only processed images are public; uploaded originals (raw/) stay private.
+  if (!joined.startsWith("img/")) return new Response("Not found", { status: 404 });
   const body = await readLocalObject(joined);
   if (!body) return new Response("Not found", { status: 404 });
   const ext = joined.split(".").pop()?.toLowerCase() ?? "";

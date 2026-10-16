@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { leadFormRateLimit } from "@/lib/rate-limit";
 import { notifyNewLead } from "@/lib/email";
 import { sendCapi } from "@/lib/capi";
+import { resolveSite } from "@/lib/site";
 import { normalizeWaNumber } from "@/blocks/action";
 import { fieldKey, fillTemplate, findLeadForm, type LeadFormProps } from "@/blocks/lead-form";
 import type { PageData } from "@/blocks/render";
@@ -63,8 +64,10 @@ export function readSubmission(input: FormData | Record<string, unknown>): LeadS
   };
 }
 
-export async function submitLead(brandSlug: string, ip: string, sub: LeadSubmission, ua: string | null = null): Promise<LeadResult> {
-  const brand = await prisma.brand.findUnique({ where: { slug: brandSlug } });
+/** `site` is the brand slug ({brand}.scail.id) or a custom hostname, as for page rendering. */
+export async function submitLead(site: string, ip: string, sub: LeadSubmission, ua: string | null = null): Promise<LeadResult> {
+  const resolved = await resolveSite(site);
+  const brand = resolved ? await prisma.brand.findUnique({ where: { slug: resolved.brandSlug } }) : null;
   if (!brand || !brand.active) return { ok: false, status: 404, error: "Halaman tidak ditemukan" };
   // Counted only for real brands, keyed per brand (one brand's flood can't block another's forms).
   if (!leadFormRateLimit(ip, brand.id).ok) return { ok: false, status: 429, error: "Terlalu banyak kiriman. Coba lagi sebentar lagi." };
@@ -128,9 +131,11 @@ export async function submitLead(brandSlug: string, ip: string, sub: LeadSubmiss
   if (!isSpam) {
     notifyNewLead(lead.id);
     if (form.metaEvent && sub.eventId) {
-      sendCapi(brand.id, [
-        { name: form.metaEvent, id: sub.eventId, time: new Date(), url: sub.url, ip: ip === "unknown" ? null : ip, ua, fbp: sub.fbp, fbc: sub.fbc, visitorId: sub.visitorId, phone, email },
-      ]);
+      sendCapi(
+        brand.id,
+        [{ name: form.metaEvent, id: sub.eventId, time: new Date(), url: sub.url, ip: ip === "unknown" ? null : ip, ua, fbp: sub.fbp, fbc: sub.fbc, visitorId: sub.visitorId, phone, email }],
+        page.pixelOverride,
+      );
     }
   }
 

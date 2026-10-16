@@ -1,21 +1,60 @@
 // Validation and inspection of Puck page data before it is stored or published.
 import { z } from "zod";
 import { actionHasEvent, actionHref, META_TO_TIKTOK, withActionDefaults, type MetaEvent } from "@/blocks/action";
-import { BLOCK_RENDERS } from "@/blocks/registry";
+import { BLOCK_RENDERS, SLOT_PROPS } from "@/blocks/registry";
 import { walkBlocks, type BlockData, type PageData } from "@/blocks/render";
 
-const blockSchema: z.ZodType<BlockData> = z.lazy(() =>
-  z.object({
-    type: z.string().refine((t) => t in BLOCK_RENDERS, "Block tidak dikenal"),
-    props: z.record(z.string(), z.unknown()),
-  }),
-);
+const MAX_BLOCKS = 500;
+// Sections hold blocks, but a Section may not contain another Section (editor rule too).
+const MAX_DEPTH = 2;
 
-export const pageDataSchema = z.object({
-  root: z.object({ props: z.record(z.string(), z.unknown()).optional() }).passthrough().optional(),
-  content: z.array(blockSchema).max(300),
-  zones: z.record(z.string(), z.array(blockSchema)).optional(),
+const shallowBlock = z.object({
+  // Own keys only: "toString" or "constructor" are not blocks.
+  type: z.string().refine((t) => Object.hasOwn(BLOCK_RENDERS, t), "Block tidak dikenal"),
+  props: z.record(z.string(), z.unknown()),
 });
+
+/** Slot props must be arrays of blocks, nested no deeper than MAX_DEPTH. */
+function checkBlocks(blocks: unknown, depth: number, ctx: z.RefinementCtx, count: { n: number }) {
+  if (!Array.isArray(blocks)) {
+    ctx.addIssue({ code: "custom", message: "Isi block harus berupa daftar" });
+    return;
+  }
+  for (const raw of blocks) {
+    const b = shallowBlock.safeParse(raw);
+    if (!b.success) {
+      ctx.addIssue({ code: "custom", message: "Block tidak valid" });
+      return;
+    }
+    if (++count.n > MAX_BLOCKS) {
+      ctx.addIssue({ code: "custom", message: "Terlalu banyak block" });
+      return;
+    }
+    const slot = Object.hasOwn(SLOT_PROPS, b.data.type) ? SLOT_PROPS[b.data.type] : undefined;
+    if (!slot) continue;
+    const children = b.data.props[slot];
+    if (children === undefined) continue;
+    if (depth >= MAX_DEPTH) {
+      ctx.addIssue({ code: "custom", message: "Section bertingkat tidak didukung" });
+      return;
+    }
+    checkBlocks(children, depth + 1, ctx, count);
+  }
+}
+
+const blockSchema: z.ZodType<BlockData> = shallowBlock as z.ZodType<BlockData>;
+
+export const pageDataSchema = z
+  .object({
+    root: z.object({ props: z.record(z.string(), z.unknown()).optional() }).passthrough().optional(),
+    content: z.array(blockSchema).max(300),
+    zones: z.record(z.string(), z.array(blockSchema)).optional(),
+  })
+  .superRefine((d, ctx) => {
+    const count = { n: 0 };
+    checkBlocks(d.content, 1, ctx, count);
+    for (const zone of Object.values(d.zones ?? {})) checkBlocks(zone, 1, ctx, count);
+  });
 
 export const EMPTY_PAGE: PageData = { root: { props: {} }, content: [] };
 

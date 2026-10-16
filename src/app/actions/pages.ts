@@ -169,11 +169,12 @@ export async function trashPageAction(pageId: string): Promise<TrashResult> {
   await prisma.$transaction([
     prisma.page.update({
       where: { id: pageId },
-      data: { status: "ARCHIVED", trashedAt: new Date(), trashedFromSlug: r.page.slug, slug: `${r.page.slug}-arsip-${Date.now().toString(36)}`.slice(0, 80) },
+      // Base shortened first so the suffix always fits and the original slug is really freed.
+      data: { status: "ARCHIVED", trashedAt: new Date(), trashedFromSlug: r.page.slug, slug: `${r.page.slug.slice(0, 60)}-arsip-${Date.now().toString(36)}` },
     }),
     prisma.brand.updateMany({ where: { id: r.page.brandId, homePageId: pageId }, data: { homePageId: null } }),
   ]);
-  invalidateBrandCache(r.page.brand.slug);
+  invalidateBrandCache(r.page.brand.slug, [r.page.slug]);
   await writeAuditLog({ userId: r.user.id, brandId: r.page.brandId, action: "page.trash", targetType: "page", targetId: pageId });
   revalidatePath(`/app/b/${r.page.brand.slug}`);
 }
@@ -247,7 +248,7 @@ export async function updatePageSettingsAction(_prev: PageFormState, formData: F
     return { error: "Slug sudah dipakai halaman lain." };
   }
   await prisma.page.update({ where: { id: r.page.id }, data: { title: parsed.data.title, slug: parsed.data.slug, noindex: parsed.data.noindex } });
-  invalidateBrandCache(r.page.brand.slug);
+  invalidateBrandCache(r.page.brand.slug, parsed.data.slug !== r.page.slug ? [r.page.slug] : []);
   await writeAuditLog({ userId: r.user.id, brandId: r.page.brandId, action: "page.settings", targetType: "page", targetId: r.page.id, meta: { slug: parsed.data.slug } });
   revalidatePath(`/app/b/${r.page.brand.slug}`);
   return { ok: true };

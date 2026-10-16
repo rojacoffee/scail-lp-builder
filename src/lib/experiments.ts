@@ -69,17 +69,19 @@ function goalFilter(goal: string) {
 
 export async function experimentStats(exp: { id: string; goal: string; startedAt: Date; stoppedAt?: Date | null; variants: { id: string; pageId: string; label: string }[] }): Promise<VariantStat[]> {
   if (exp.variants.length === 0) return [];
-  const pageIds = exp.variants.map((v) => v.pageId);
+  // Only visitors served at the entry URL count (variant_id is set by the tracker for them);
+  // direct visits to a variant's own URL, or the same page in another test, are left out.
+  const variantIds = exp.variants.map((v) => v.id);
   const until = exp.stoppedAt ?? new Date();
-  const rows = await prisma.$queryRaw<{ page_id: string; visitors: bigint; conversions: bigint }[]>`
-    SELECT page_id,
+  const rows = await prisma.$queryRaw<{ variant_id: string; visitors: bigint; conversions: bigint }[]>`
+    SELECT variant_id,
            count(DISTINCT visitor_id) FILTER (WHERE type = 'pv') AS visitors,
            count(DISTINCT visitor_id) FILTER (WHERE ${goalFilter(exp.goal)}) AS conversions
     FROM analytics.events
-    WHERE page_id IN (${Prisma.join(pageIds)}) AND ts >= ${exp.startedAt} AND ts <= ${until}
-    GROUP BY page_id`;
+    WHERE variant_id IN (${Prisma.join(variantIds)}) AND ts >= ${exp.startedAt} AND ts <= ${until}
+    GROUP BY variant_id`;
   return exp.variants.map((v) => {
-    const r = rows.find((x) => x.page_id === v.pageId);
+    const r = rows.find((x) => x.variant_id === v.id);
     return { variantId: v.id, pageId: v.pageId, label: v.label, visitors: Number(r?.visitors ?? 0), conversions: Number(r?.conversions ?? 0) };
   });
 }

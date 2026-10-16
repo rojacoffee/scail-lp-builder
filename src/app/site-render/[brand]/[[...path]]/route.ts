@@ -5,6 +5,7 @@ import { readSubmission, submitLead } from "@/lib/leads";
 import { ingestBatch } from "@/lib/analytics/ingest";
 import { clientIp } from "@/lib/request-ip";
 import { escapeHtml } from "@/lib/html";
+import { readBodyLimited } from "@/lib/body";
 
 // Reached only through proxy.ts rewrites from brand hosts ({brand}.scail.id).
 /** If the URL is the entry of a running A/B test, choose (or recall) the visitor's variant. */
@@ -27,11 +28,11 @@ async function experimentVariant(req: Request, site: string, segments: string[])
   const cookieName = experimentCookie(exp.id);
   const existing = (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${cookieName}=([^;]+)`))?.[1];
   const kept = exp.variants.find((v) => v.id === existing);
-  if (kept) return { pageId: kept.pageId, setCookie: null };
+  if (kept) return { pageId: kept.pageId, variantId: kept.id, setCookie: null };
   const { allocation } = await experimentResult(exp);
   const variantId = pickVariant(allocation);
   const variant = exp.variants.find((v) => v.id === variantId) ?? exp.variants[0];
-  return { pageId: variant.pageId, setCookie: `${cookieName}=${variant.id}; Path=/; Max-Age=${60 * 60 * 24 * 30}; SameSite=Lax; Secure` };
+  return { pageId: variant.pageId, variantId: variant.id, setCookie: `${cookieName}=${variant.id}; Path=/; Max-Age=${60 * 60 * 24 * 30}; SameSite=Lax; Secure` };
 }
 
 export async function GET(req: Request, ctx: RouteContext<"/site-render/[brand]/[[...path]]">) {
@@ -44,7 +45,10 @@ export async function GET(req: Request, ctx: RouteContext<"/site-render/[brand]/
 
   const site = brand.toLowerCase();
   const variant = await experimentVariant(req, site, segments);
-  const { html, status } = await renderPublishedPage(site, segments, variant?.pageId);
+  const rendered = await renderPublishedPage(site, segments, variant?.pageId);
+  const { status } = rendered;
+  // Mark the experiment arm so the tracker counts only visitors who entered through the test.
+  const html = variant && status === 200 ? rendered.html.replace("<body data-lpb-p=", `<body data-lpb-x="${escapeHtml(variant.variantId)}" data-lpb-p=`) : rendered.html;
   const headers: Record<string, string> = {
     "Content-Type": "text/html; charset=utf-8",
     // Cloudflare edge cache; publish purges it (PRD §6.4). A/B entry URLs differ
@@ -65,8 +69,8 @@ export async function POST(req: Request, ctx: RouteContext<"/site-render/[brand]
   const route = (path ?? []).join("/");
   if (route === "lpb-e") {
     // Analytics beacon (sendBeacon posts text/plain to avoid a CORS preflight).
-    const text = await req.text().catch(() => "");
-    if (text.length > 32_000) return new Response(null, { status: 413 });
+    const text = await readBodyLimited(req, 32_000);
+    if (text === null) return new Response(null, { status: 413 });
     let body: unknown;
     try {
       body = JSON.parse(text);
@@ -79,9 +83,19 @@ export async function POST(req: Request, ctx: RouteContext<"/site-render/[brand]
   if (route !== "lpb-lead") return new Response("Not found", { status: 404 });
 
   const isJson = (req.headers.get("content-type") ?? "").includes("application/json");
+  // A lead form is a few short fields: cap the body before parsing it.
+  const raw = await readBodyLimited(req, 16_000);
+  if (raw === null) return new Response("Payload too large", { status: 413 });
   let body: FormData | Record<string, unknown>;
   try {
-    body = isJson ? ((await req.json()) as Record<string, unknown>) : await req.formData();
+    if (isJson) {
+      body = JSON.parse(raw) as Record<string, unknown>;
+      if (!body || typeof body !== "object" || Array.isArray(body)) return new Response("Bad request", { status: 400 });
+    } else {
+      // No-JavaScript fallback posts a urlencoded form.
+      body = new FormData();
+      for (const [k, v] of new URLSearchParams(raw)) body.append(k, v);
+    }
   } catch {
     return new Response("Bad request", { status: 400 });
   }

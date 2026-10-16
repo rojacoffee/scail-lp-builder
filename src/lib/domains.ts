@@ -3,7 +3,7 @@ import { resolveNs, resolveTxt } from "node:dns/promises";
 import { randomBytes } from "node:crypto";
 import { parse } from "tldts";
 import { prisma } from "@/lib/prisma";
-import { cf, cloudflareConfigured } from "@/lib/cloudflare";
+import { cf, cloudflareConfigured, upsertCacheRule } from "@/lib/cloudflare";
 
 // Custom domains by NS delegation (PRD §4.8, merchant.id style): the brand's
 // registrable domain becomes a Cloudflare zone in Scail's account, the brand
@@ -160,21 +160,13 @@ export async function syncZoneCacheRule(zoneId: string) {
   const hosts = (await prisma.domain.findMany({ where: { cfZoneId: zoneId, status: { not: "REMOVED" } }, select: { hostname: true } })).map((d) => d.hostname);
   if (hosts.length === 0) return;
   const set = hosts.map((h) => JSON.stringify(h)).join(" ");
-  const r = await cf(`/zones/${zoneId}/rulesets/phases/http_request_cache_settings/entrypoint`, {
-    method: "PUT",
-    body: JSON.stringify({
-      rules: [
-        {
-          description: "Scail LP Builder: cache landing pages (purged on publish)",
-          expression: `(http.host in {${set}} and http.request.method eq "GET" and not starts_with(http.request.uri.path, "/lpb-lead"))`,
-          action: "set_cache_settings",
-          action_parameters: { cache: true, edge_ttl: { mode: "respect_origin" }, browser_ttl: { mode: "respect_origin" } },
-          enabled: true,
-        },
-      ],
-    }),
+  await upsertCacheRule(zoneId, {
+    description: "Scail LP Builder: cache landing pages (purged on publish)",
+    expression: `(http.host in {${set}} and http.request.method eq "GET" and not starts_with(http.request.uri.path, "/lpb-lead"))`,
+    action: "set_cache_settings",
+    action_parameters: { cache: true, edge_ttl: { mode: "respect_origin" }, browser_ttl: { mode: "respect_origin" } },
+    enabled: true,
   });
-  if (!r.ok) console.error("cache rule sync failed", zoneId, r.errors);
 }
 
 export async function checkDomain(domainId: string) {
@@ -395,20 +387,13 @@ export async function removeSaasDomain(domainId: string) {
 
 /** One cache rule on scail.id covers brand subdomains and every SaaS custom hostname. */
 export async function syncSaasCacheRule() {
-  const r = await cf(`/zones/${process.env.CLOUDFLARE_ZONE_ID}/rulesets/phases/http_request_cache_settings/entrypoint`, {
-    method: "PUT",
-    body: JSON.stringify({
-      rules: [
-        {
-          description: "Scail LP Builder: cache brand landing pages (purged on publish)",
-          expression:
-            '(not http.host in {"scail.id" "www.scail.id" "lp.scail.id"} and http.request.method eq "GET" and not starts_with(http.request.uri.path, "/lpb-lead"))',
-          action: "set_cache_settings",
-          action_parameters: { cache: true, edge_ttl: { mode: "respect_origin" }, browser_ttl: { mode: "respect_origin" } },
-          enabled: true,
-        },
-      ],
-    }),
+  // Matched by description, so the live rule on scail.id is updated in place.
+  await upsertCacheRule(process.env.CLOUDFLARE_ZONE_ID!, {
+    description: "Scail LP Builder: cache brand landing pages (purged on publish)",
+    expression:
+      '(not http.host in {"scail.id" "www.scail.id" "lp.scail.id"} and http.request.method eq "GET" and not starts_with(http.request.uri.path, "/lpb-lead"))',
+    action: "set_cache_settings",
+    action_parameters: { cache: true, edge_ttl: { mode: "respect_origin" }, browser_ttl: { mode: "respect_origin" } },
+    enabled: true,
   });
-  if (!r.ok) console.error("scail.id cache rule sync failed", r.errors);
 }

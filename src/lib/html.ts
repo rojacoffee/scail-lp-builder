@@ -89,7 +89,8 @@ export function renderToHtml(node: ReactNode): string {
 
   if (type === Fragment) return renderToHtml(props.children);
   if (typeof type === "function") return renderToHtml((type as (p: unknown) => ReactNode)(props));
-  if (typeof type !== "string") return "";
+  // Tag names come from code, but never emit one that could carry markup.
+  if (typeof type !== "string" || !/^[a-z][a-z0-9-]*$/.test(type)) return "";
 
   const open = `<${type}${attrs(props)}>`;
   if (VOID.has(type)) return open;

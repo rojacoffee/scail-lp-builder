@@ -13,6 +13,8 @@ const short = (n: number) => z.string().max(n).optional();
 const BatchSchema = z.object({
   p: z.string().min(1).max(40),
   v: short(40),
+  /** A/B arm id from the page markup; checked against the page below. */
+  x: short(40),
   vid: z.string().min(4).max(64),
   sid: z.string().min(4).max(64),
   d: z.enum(["m", "t", "d"]).optional(),
@@ -68,18 +70,23 @@ export async function ingestBatch(site: string, req: Request, body: unknown): Pr
   }
   const page = await prisma.page.findFirst({
     where: { id: b.p, status: "PUBLISHED", brand: { slug: brandSlug, active: true } },
-    select: { id: true, brandId: true, publishedVersionId: true },
+    select: { id: true, brandId: true, publishedVersionId: true, pixelOverride: true },
   });
   if (!page) return { status: 404 };
   if (!rateLimit(`ev-page:${page.id}`, 3000, 60_000).ok) return { status: 429 };
 
   const now = Date.now();
   const country = (req.headers.get("cf-ipcountry") ?? "").slice(0, 2) || null;
-  const rows: EventRow[] = b.e.map((e) => ({
+  // A cached page may still report an older version of this page; anything else is replaced.
+  const versionId = b.v && b.v !== page.publishedVersionId && !(await versionOfPage(b.v, page.id)) ? page.publishedVersionId : b.v || page.publishedVersionId;
+  const events = await verifiedLeads(b.e, page.id, b.vid);
+  const variantId = b.x && (await armOfPage(b.x, page.id)) ? b.x : null;
+  if (events.length === 0) return { status: 204 };
+  const rows: EventRow[] = events.map((e) => ({
     ts: new Date(now - (e.o ?? 0)),
     brandId: page.brandId,
     pageId: page.id,
-    versionId: b.v || page.publishedVersionId,
+    versionId,
     visitorId: b.vid,
     sessionId: b.sid,
     type: e.t,
@@ -96,6 +103,7 @@ export async function ingestBatch(site: string, req: Request, body: unknown): Pr
     utmContent: b.u?.t || null,
     refHost: b.r || null,
     country,
+    variantId,
   }));
   await insertEvents(rows);
 
@@ -104,15 +112,43 @@ export async function ingestBatch(site: string, req: Request, body: unknown): Pr
   const candidates = b.e.filter((e) => e.t === "cta" && e.i && e.b && e.l);
   if (candidates.length && page.publishedVersionId && rateLimit(`capi-vid:${b.vid}`, 20, 10 * 60_000).ok) {
     const data = await publishedData(page.publishedVersionId);
-    const events = candidates.flatMap((e) => {
+    const capiEvents = candidates.flatMap((e) => {
       const ev = data ? ctaEventFromPage(data, e.b!, e.l!) : null;
       return ev
         ? [{ name: ev.name, id: e.i!, time: new Date(now - (e.o ?? 0)), url: b.url ?? null, ip, ua, fbp: b.fbp ?? null, fbc: b.fbc ?? null, visitorId: b.vid, value: ev.value, contentName: ev.contentName }]
         : [];
     });
-    if (events.length) sendCapi(page.brandId, events);
+    if (capiEvents.length) sendCapi(page.brandId, capiEvents, page.pixelOverride);
   }
   return { status: 204 };
+}
+
+async function armOfPage(variantId: string, pageId: string): Promise<boolean> {
+  return !!(await prisma.experimentVariant.findFirst({ where: { id: variantId, pageId }, select: { id: true } }));
+}
+
+async function versionOfPage(versionId: string, pageId: string): Promise<boolean> {
+  return !!(await prisma.pageVersion.findFirst({ where: { id: versionId, pageId }, select: { id: true } }));
+}
+
+type BatchEvent = z.infer<typeof BatchSchema>["e"][number];
+
+/**
+ * "lead" events come from the browser, so they only count when a real (non-spam)
+ * lead from this visitor on this page was stored in the last 10 minutes, and at
+ * most once per stored lead.
+ */
+async function verifiedLeads(events: BatchEvent[], pageId: string, visitorId: string): Promise<BatchEvent[]> {
+  const claims = events.filter((e) => e.t === "lead");
+  if (claims.length === 0) return events;
+  const others = events.filter((e) => e.t !== "lead");
+  const since = new Date(Date.now() - 10 * 60_000);
+  const stored = await prisma.lead.count({ where: { pageId, visitorId, status: { not: "SPAM" }, createdAt: { gte: since } } });
+  if (stored === 0) return others;
+  const counted = await prisma.$queryRaw<{ n: bigint }[]>`
+    SELECT count(*) AS n FROM analytics.events WHERE page_id = ${pageId} AND visitor_id = ${visitorId} AND type = 'lead' AND ts >= ${since}`;
+  const allowed = Math.max(0, stored - Number(counted[0]?.n ?? 0));
+  return [...others, ...claims.slice(0, allowed)];
 }
 
 // Published versions never change, so their data can be cached per process.

@@ -6,7 +6,9 @@ export type LeadFilters = { status: LeadStatusValue | null; q: string; page: str
 export function readLeadFilters(sp: Record<string, string | string[] | undefined>): LeadFilters {
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
   const status = one("status");
-  const date = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
+  // Real calendar dates only (2026-13-01 or 2026-02-30 would reach the query as Invalid Date).
+  const date = (v: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v ? v : "";
   return {
     status: (LEAD_STATUSES as readonly string[]).includes(status) ? (status as LeadStatusValue) : null,
     q: one("q").slice(0, 80),

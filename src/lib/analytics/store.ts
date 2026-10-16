@@ -30,6 +30,7 @@ export type EventRow = {
   utmContent: string | null;
   refHost: string | null;
   country: string | null;
+  variantId?: string | null;
 };
 
 const RETENTION_MONTHS = 13;
@@ -68,7 +69,10 @@ export async function ensureAnalytics(now = new Date()): Promise<void> {
       country text,
       PRIMARY KEY (id, ts)
     ) PARTITION BY RANGE (ts)`);
+  // A/B arm the visitor was served at the experiment's entry URL (null for direct visits).
+  await prisma.$executeRawUnsafe(`ALTER TABLE analytics.events ADD COLUMN IF NOT EXISTS variant_id text`);
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS events_page_ts ON analytics.events (page_id, ts)`);
+  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS events_variant_ts ON analytics.events (variant_id, ts) WHERE variant_id IS NOT NULL`);
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS events_brand_ts ON analytics.events (brand_id, ts)`);
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS analytics.events_default PARTITION OF analytics.events DEFAULT`);
   // All-time unique visitors per page. Never pruned (raw events are), so lifetime
@@ -124,13 +128,13 @@ export async function insertEvents(rows: EventRow[]): Promise<void> {
   await prisma.$executeRaw`
     INSERT INTO analytics.events
       (ts, brand_id, page_id, version_id, visitor_id, session_id, type, block_id, label, value, x, y, device, vw,
-       utm_source, utm_medium, utm_campaign, utm_content, ref_host, country)
+       utm_source, utm_medium, utm_campaign, utm_content, ref_host, country, variant_id)
     SELECT * FROM unnest(
       ${col("ts")}::timestamptz[], ${col("brandId")}::text[], ${col("pageId")}::text[], ${col("versionId")}::text[],
       ${col("visitorId")}::text[], ${col("sessionId")}::text[], ${col("type")}::text[], ${col("blockId")}::text[],
       ${col("label")}::text[], ${col("value")}::int[], ${col("x")}::real[], ${col("y")}::real[], ${col("device")}::text[],
       ${col("vw")}::int[], ${col("utmSource")}::text[], ${col("utmMedium")}::text[], ${col("utmCampaign")}::text[],
-      ${col("utmContent")}::text[], ${col("refHost")}::text[], ${col("country")}::text[]
+      ${col("utmContent")}::text[], ${col("refHost")}::text[], ${col("country")}::text[], ${col("variantId")}::text[]
     )`;
   const pv = rows.filter((r) => r.type === "pv");
   if (pv.length) {

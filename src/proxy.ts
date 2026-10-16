@@ -10,6 +10,8 @@ const SESSION_COOKIES = ["__Host-lpb_session", "lpb_session"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // The Next image optimizer is unused (pages ship pre-built WebP); keep its decoder unreachable.
+  if (pathname.startsWith("/_next/image")) return new NextResponse("Not found", { status: 404 });
   const target = resolveHost(request.headers.get("host"));
 
   if (target.kind === "app") {
@@ -41,5 +43,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|lpb/|lpb-media/).*)"],
+  matcher: ["/((?!_next/static|lpb/|lpb-media/).*)"],
 };

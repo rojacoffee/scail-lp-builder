@@ -19,6 +19,7 @@ export default async function EditorPage({ params }: PageProps<"/app/editor/[pag
 
   return (
     <Editor
+      userId={user.id}
       page={{
         id: page.id,
         title: page.title,

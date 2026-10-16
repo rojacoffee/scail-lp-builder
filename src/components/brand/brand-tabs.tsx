@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -16,12 +17,18 @@ export function BrandTabs({ slug }: { slug: string }) {
     { href: `${base}/domains`, label: "Domain", match: (p: string) => p.startsWith(`${base}/domains`) },
     { href: `${base}/settings`, label: "Pengaturan", match: (p: string) => p.startsWith(`${base}/settings`) },
   ];
+  const navRef = useRef<HTMLElement>(null);
+  // On narrow screens the strip scrolls: bring the active tab into view.
+  useEffect(() => {
+    navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [pathname]);
   return (
-    <nav className="-mb-px mt-4 flex gap-5 overflow-x-auto">
+    <nav ref={navRef} aria-label="Menu brand" className="-mb-px mt-4 flex gap-5 overflow-x-auto">
       {tabs.map((t) => (
         <Link
           key={t.href}
           href={t.href}
+          aria-current={t.match(pathname) ? "page" : undefined}
           className={cn(
             "border-b-2 pb-2.5 text-sm whitespace-nowrap transition-colors",
             t.match(pathname) ? "border-brand font-medium text-ink" : "border-transparent text-muted-foreground hover:text-foreground",

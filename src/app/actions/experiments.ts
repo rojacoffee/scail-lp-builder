@@ -110,11 +110,18 @@ export async function applyWinnerAction(id: string, variantId: string): Promise<
   if (winner.pageId !== exp.controlPageId) {
     const source = await prisma.page.findUnique({ where: { id: winner.pageId }, include: { publishedVersion: true } });
     if (!source?.publishedVersion) return { error: "Varian pemenang belum punya versi live." };
-    const control = await prisma.page.update({
-      where: { id: exp.controlPageId },
+    const current = await prisma.page.findUnique({ where: { id: exp.controlPageId }, include: { publishedVersion: { select: { data: true } } } });
+    if (!current) return { error: "Halaman A tidak ditemukan." };
+    // Unpublished edits on A would be replaced by the winner: make that an explicit choice.
+    if (current.publishedVersion && JSON.stringify(current.draftData) !== JSON.stringify(current.publishedVersion.data)) {
+      return { error: "Halaman A punya perubahan draft yang belum dipublish. Publish atau batalkan perubahan itu dulu, lalu terapkan pemenang." };
+    }
+    const updated = await prisma.page.updateMany({
+      where: { id: exp.controlPageId, draftRevision: current.draftRevision },
       data: { draftData: source.publishedVersion.data as Prisma.InputJsonValue, draftRevision: { increment: 1 }, updatedById: user.id },
     });
-    const res = await publishPage(control.id, user.id, control.draftRevision);
+    if (updated.count === 0) return { error: "Draft halaman A baru saja berubah. Coba lagi." };
+    const res = await publishPage(exp.controlPageId, user.id, current.draftRevision + 1);
     if (!res.ok) return { error: res.error };
   }
   await prisma.experiment.update({ where: { id }, data: { status: "STOPPED", stoppedAt: exp.stoppedAt ?? new Date(), winnerPageId: winner.pageId } });

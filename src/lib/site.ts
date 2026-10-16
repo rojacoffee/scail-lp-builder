@@ -9,6 +9,7 @@ import { DEFAULT_ROOT, googleFontHref, rootStyle, type RootProps } from "@/block
 import { isImage } from "@/blocks/media";
 import { brandPageUrl } from "@/lib/hosts";
 import { pixelHeadHtml } from "@/lib/tracking";
+import { pagePixels } from "@/lib/capi";
 import { purgeUrls } from "@/lib/cloudflare";
 import { resolveCustomHost } from "@/lib/domains";
 import { escapeHtml, renderToHtml, styleToString } from "@/lib/html";
@@ -24,13 +25,17 @@ const globalCache = globalThis as unknown as { __lpbSiteCache?: Map<string, Cach
 const cache = (globalCache.__lpbSiteCache ??= new Map<string, CacheEntry>());
 const MAX_ENTRIES = 500;
 
-/** Drop a brand's rendered pages here and at the Cloudflare edge. */
-export function invalidateBrandCache(brandSlug: string) {
+/**
+ * Drop a brand's rendered pages here and at the Cloudflare edge. `oldSlugs` are
+ * paths that no longer belong to a live page (renamed or trashed) but may still
+ * be cached; the current state alone cannot name them.
+ */
+export function invalidateBrandCache(brandSlug: string, oldSlugs: string[] = []) {
   for (const key of cache.keys()) if (key.startsWith(`${brandSlug}|`)) cache.delete(key);
-  void purgeBrandEdge(brandSlug).catch((e) => console.error("edge purge failed", brandSlug, e));
+  void purgeBrandEdge(brandSlug, oldSlugs).catch((e) => console.error("edge purge failed", brandSlug, e));
 }
 
-async function purgeBrandEdge(brandSlug: string) {
+async function purgeBrandEdge(brandSlug: string, oldSlugs: string[]) {
   const brand = await prisma.brand.findUnique({
     where: { slug: brandSlug },
     select: {
@@ -41,8 +46,9 @@ async function purgeBrandEdge(brandSlug: string) {
   });
   if (!brand) return;
   // Every page plus the bare host (home page); unpublished pages too, so their 404 replaces the cached copy.
-  const paths = ["", ...brand.pages.map((p) => p.slug)];
-  const urls = [brandPageUrl(brand.slug, null), ...brand.pages.map((p) => brandPageUrl(brand.slug, p.slug))].filter((u) => u.startsWith("https://"));
+  const slugs = [...new Set([...brand.pages.map((p) => p.slug), ...oldSlugs])];
+  const paths = ["", ...slugs];
+  const urls = [brandPageUrl(brand.slug, null), ...slugs.map((s) => brandPageUrl(brand.slug, s))].filter((u) => u.startsWith("https://"));
   await purgeUrls(urls);
   // Custom domains live in their own zones; purge is per zone.
   for (const d of brand.domains) {
@@ -132,10 +138,9 @@ async function buildPage(
   const body = renderToHtml(renderBlocks(data.content, { isEditing: false, defaultWa: brand.defaultWaNumber, pageId: page.id }));
 
   const t = brand.tracking;
-  const pixelIds = page.pixelOverride.length ? page.pixelOverride : null;
   const pixels = pixelHeadHtml({
-    meta: (t?.metaPixelIds ?? []).filter((id) => !pixelIds || pixelIds.includes(id)),
-    tiktok: (t?.tiktokPixelIds ?? []).filter((id) => !pixelIds || pixelIds.includes(id)),
+    meta: pagePixels(t?.metaPixelIds ?? [], page.pixelOverride),
+    tiktok: pagePixels(t?.tiktokPixelIds ?? [], page.pixelOverride),
     ga4: t?.ga4MeasurementId ?? null,
     clarity: t?.clarityProjectId ?? null,
   });

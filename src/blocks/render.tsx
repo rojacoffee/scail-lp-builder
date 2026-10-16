@@ -12,8 +12,10 @@ export type PageData = {
 };
 
 export function renderBlocks(blocks: BlockData[] | undefined, ctx: RenderCtx): ReactNode[] {
-  return (blocks ?? []).map((block, i) => {
-    const render = BLOCK_RENDERS[block.type];
+  // Old or hand-edited data: anything that is not a list of blocks renders as nothing.
+  if (!Array.isArray(blocks)) return [];
+  return blocks.map((block, i) => {
+    const render = block && Object.hasOwn(BLOCK_RENDERS, block.type) ? BLOCK_RENDERS[block.type] : undefined;
     if (!render) return null;
     const slotProp = SLOT_PROPS[block.type];
     const children = slotProp ? renderBlocks(block.props[slotProp] as BlockData[] | undefined, ctx) : undefined;
@@ -33,7 +35,8 @@ function BlockShell({ id, children }: { id?: string; children: ReactNode }) {
 /** Walk every block (including slot children). */
 export function walkBlocks(data: PageData, visit: (block: BlockData) => void) {
   const walk = (blocks: BlockData[] | undefined) => {
-    for (const block of blocks ?? []) {
+    if (!Array.isArray(blocks)) return;
+    for (const block of blocks) {
       visit(block);
       const slotProp = SLOT_PROPS[block.type];
       if (slotProp) walk(block.props[slotProp] as BlockData[] | undefined);

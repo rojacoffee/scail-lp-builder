@@ -1,5 +1,6 @@
 "use client";
 
+import { clearBackup, readBackup, writeBackup, type Backup } from "@/lib/client/draft-backup";
 import "@puckeditor/core/puck.css";
 import { Puck, useGetPuck, type Data } from "@puckeditor/core";
 import Link from "next/link";
@@ -23,22 +24,6 @@ const VIEWPORTS = [
 // No autosave to the server: the saved draft only changes on "Simpan draft" or
 // Publish, so it stays a restore point. Unsaved edits are backed up locally.
 const BACKUP_MS = 1000;
-const backupKey = (pageId: string) => `lpb-draft-backup:${pageId}`;
-type Backup = { revision: number; at: number; data: Data };
-
-function readBackup(pageId: string): Backup | null {
-  try {
-    return JSON.parse(localStorage.getItem(backupKey(pageId)) ?? "null") as Backup | null;
-  } catch {
-    return null;
-  }
-}
-function clearBackup(pageId: string) {
-  try {
-    localStorage.removeItem(backupKey(pageId));
-  } catch {}
-}
-
 /** Saves the draft now without publishing; the live page does not change. */
 function SaveDraftButton({ busy, onSave }: { busy: boolean; onSave: (data: Data) => void }) {
   const getPuck = useGetPuck();
@@ -61,10 +46,12 @@ function PublishButton({ busy, onPublish }: { busy: boolean; onPublish: (data: D
 }
 
 export function Editor({
+  userId,
   page,
   brand,
   publicUrl,
 }: {
+  userId: string;
   page: { id: string; title: string; status: string; revision: number; data: object; liveVersion: number | null };
   brand: { id: string; slug: string; name: string; defaultWa: string | null; hasPixel: boolean };
   publicUrl: string;
@@ -114,7 +101,7 @@ export function Editor({
       }
       revision.current = json.revision;
       savedJson.current = JSON.stringify(data);
-      clearBackup(page.id);
+      clearBackup(userId, page.id);
       setSaveState(latest.current ? "dirty" : "saved");
       return true;
     })();
@@ -122,14 +109,14 @@ export function Editor({
     const ok = await run;
     inflight.current = null;
     return ok;
-  }, [page.id]);
+  }, [page.id, userId]);
 
   const onChange = useCallback(
     (data: Data) => {
       if (JSON.stringify(data) === savedJson.current) {
         latest.current = null;
         setSaveState((s) => (s === "conflict" ? s : "saved"));
-        clearBackup(page.id);
+        clearBackup(userId, page.id);
         return;
       }
       latest.current = data;
@@ -138,19 +125,19 @@ export function Editor({
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => {
         try {
-          localStorage.setItem(backupKey(page.id), JSON.stringify({ revision: revision.current, at: Date.now(), data } satisfies Backup));
+          writeBackup(userId, page.id, { revision: revision.current, at: Date.now(), data });
         } catch {}
       }, BACKUP_MS);
     },
-    [page.id],
+    [page.id, userId],
   );
 
   // Offer to restore edits left unsaved in this browser (same draft revision only).
   useEffect(() => {
-    const b = readBackup(page.id);
+    const b = readBackup(userId, page.id);
     if (b && b.revision === page.revision && JSON.stringify(b.data) !== savedJson.current) setRestorable(b);
-    else if (b) clearBackup(page.id);
-  }, [page.id, page.revision]);
+    else if (b) clearBackup(userId, page.id);
+  }, [page.id, page.revision, userId]);
 
   const loadIntoEditor = useCallback((data: Data, dirty: boolean) => {
     setEditorData(data);
@@ -162,10 +149,10 @@ export function Editor({
   const discardChanges = useCallback(() => {
     if (!confirm("Batalkan semua perubahan sejak draft terakhir disimpan?")) return;
     if (timer.current) clearTimeout(timer.current);
-    clearBackup(page.id);
+    clearBackup(userId, page.id);
     loadIntoEditor(JSON.parse(savedJson.current) as Data, false);
     toast.success("Kembali ke draft terakhir yang disimpan");
-  }, [page.id, loadIntoEditor]);
+  }, [page.id, loadIntoEditor, userId]);
 
   // Warn before leaving with unsaved edits.
   useEffect(() => {
@@ -238,7 +225,7 @@ export function Editor({
               size="sm"
               variant="outline"
               onClick={() => {
-                clearBackup(page.id);
+                clearBackup(userId, page.id);
                 setRestorable(null);
               }}
             >

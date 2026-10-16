@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { LogOut, Shield, Users, LayoutGrid, KeyRound } from "lucide-react";
+import { Shield, Users, LayoutGrid, KeyRound } from "lucide-react";
 import { requireUser, listAccessibleBrands } from "@/lib/auth";
-import { logoutAction } from "@/app/actions/auth";
+import { LogoutButton } from "@/components/logout-button";
 import { NavLink } from "@/components/nav-link";
 
 export default async function DashboardLayout({ children }: LayoutProps<"/app">) {
@@ -62,11 +62,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/app">)
             >
               <KeyRound className="size-4" /> Ganti password
             </Link>
-            <form action={logoutAction}>
-              <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
-                <LogOut className="size-4" /> Keluar
-              </button>
-            </form>
+            <LogoutButton />
           </div>
         </aside>
       </div>

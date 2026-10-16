@@ -22,7 +22,7 @@ export function wibDate(offsetDays = 0): string {
 export function readAnalyticsFilters(sp: Record<string, string | string[] | undefined>, defaultDays = 7): AnalyticsFilters {
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   // A real calendar date (2026-02-30 is rejected because it does not round-trip).
-  const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+  const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
   const today = wibDate(0);
   const start = wibDate(defaultDays - 1);
   const device = one("device");

@@ -23,6 +23,29 @@ export async function cf<T = unknown>(path: string, init: RequestInit = {}): Pro
   return { ok: res.ok && !!json.success, status: res.status, result: json.result as T, errors: json.errors ?? [] };
 }
 
+type CacheRule = { description: string; expression: string; action: string; action_parameters: unknown; enabled: boolean };
+type Ruleset = { id: string; rules?: (CacheRule & { id: string })[] };
+
+/**
+ * Create or update one cache rule, matched by its description, without touching
+ * the zone's other cache rules (a PUT on the entrypoint would replace them all).
+ */
+export async function upsertCacheRule(zoneId: string, rule: CacheRule): Promise<boolean> {
+  const entry = await cf<Ruleset>(`/zones/${zoneId}/rulesets/phases/http_request_cache_settings/entrypoint`);
+  if (entry.status === 404) {
+    // No cache rules in this zone yet: creating the entrypoint cannot drop anything.
+    const r = await cf(`/zones/${zoneId}/rulesets/phases/http_request_cache_settings/entrypoint`, { method: "PUT", body: JSON.stringify({ rules: [rule] }) });
+    return r.ok;
+  }
+  if (!entry.ok) return false;
+  const existing = entry.result.rules?.find((r) => r.description === rule.description);
+  const r = existing
+    ? await cf(`/zones/${zoneId}/rulesets/${entry.result.id}/rules/${existing.id}`, { method: "PATCH", body: JSON.stringify(rule) })
+    : await cf(`/zones/${zoneId}/rulesets/${entry.result.id}/rules`, { method: "POST", body: JSON.stringify(rule) });
+  if (!r.ok) console.error("cache rule upsert failed", zoneId, r.errors);
+  return r.ok;
+}
+
 /** Purge exact URLs from the edge cache, in batches of 30 (Free plan limit per call). */
 export async function purgeUrls(urls: string[], zoneId = process.env.CLOUDFLARE_ZONE_ID): Promise<void> {
   if (!cloudflareConfigured() || urls.length === 0) return;

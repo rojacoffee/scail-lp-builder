@@ -72,17 +72,23 @@ export async function saveLeadNotifyAction(brandId: string, raw: string): Promis
   const existing = await prisma.notifyRecipient.findMany({ where: { brandId } });
   await prisma.notifyRecipient.deleteMany({ where: { brandId, email: { notIn: emails } } });
   const fresh = emails.filter((e) => !existing.some((x) => x.email === e));
+  // Saving again resends to addresses that never confirmed (failed send or expired link), with a new token.
+  const unconfirmed = existing.filter((x) => !x.confirmedAt && emails.includes(x.email));
+  const toSend = [...fresh.map((email) => ({ email, id: null as string | null })), ...unconfirmed.map((x) => ({ email: x.email, id: x.id }))];
 
   let failed = 0;
   let limited = 0;
-  for (const email of fresh) {
+  for (const { email, id } of toSend) {
     // Charged per email sent: per brand, and per address across all brands (so remove/re-add cannot resend).
     if (!rateLimit(`notify-confirm:${brandId}`, 10, 60 * 60_000).ok || !rateLimit(`notify-addr:${email}`, 3, 24 * 60 * 60_000).ok) {
       limited++;
       continue;
     }
     const token = randomBytes(24).toString("base64url");
-    await prisma.notifyRecipient.create({ data: { brandId, email, tokenHash: createHash("sha256").update(token).digest("hex") } });
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    // createdAt restarts the link's validity window.
+    if (id) await prisma.notifyRecipient.update({ where: { id }, data: { tokenHash, createdAt: new Date() } });
+    else await prisma.notifyRecipient.create({ data: { brandId, email, tokenHash } });
     if (!(await sendRecipientConfirmation(email, brand.name, token)).ok) failed++;
   }
   await writeAuditLog({ userId: user.id, brandId, action: "lead.notify_emails", meta: { count: emails.length, added: fresh.length } });
@@ -90,5 +96,5 @@ export async function saveLeadNotifyAction(brandId: string, raw: string): Promis
   if (limited) return { error: `${limited} alamat belum dikirimi konfirmasi karena batas pengiriman. Coba lagi besok.` };
   if (failed) return { error: `${failed} email konfirmasi gagal terkirim. Coba simpan ulang.` };
   if (!emails.length) return { ok: "Notifikasi email dimatikan." };
-  return { ok: fresh.length ? `Email konfirmasi dikirim ke ${fresh.length} alamat baru. Notifikasi aktif setelah dikonfirmasi.` : "Tersimpan." };
+  return { ok: toSend.length ? `Email konfirmasi dikirim ke ${toSend.length} alamat. Notifikasi aktif setelah dikonfirmasi.` : "Tersimpan." };
 }

@@ -69,10 +69,12 @@ export async function applySuggestionsAction(reviewId: string, suggestionIds: st
   if (mode === "draft") {
     const report = applyOps(page.draftData as unknown as PageData, ops);
     if (report.applied === 0) return { error: `Tidak ada perubahan yang bisa diterapkan. ${report.skipped.join("; ")}` };
-    await prisma.page.update({
-      where: { id: page.id },
+    // Compare-and-set on the revision read above: an editor save in between wins, nothing is overwritten.
+    const res = await prisma.page.updateMany({
+      where: { id: page.id, draftRevision: page.draftRevision, status: { not: "ARCHIVED" } },
       data: { draftData: report.data as unknown as Prisma.InputJsonValue, draftRevision: { increment: 1 }, updatedById: user.id },
     });
+    if (res.count === 0) return { error: "Draft halaman baru saja berubah. Muat ulang halaman ini lalu terapkan lagi." };
     await prisma.aiReview.update({ where: { id: reviewId }, data: { appliedIds: [...new Set([...review.appliedIds, ...chosen.map((s) => s.id)])] } });
     await writeAuditLog({ userId: user.id, brandId: review.brandId, action: "ai.apply_draft", targetType: "page", targetId: page.id, meta: { reviewId, applied: report.applied } });
     revalidatePath(`/app/b/${page.brand.slug}`);

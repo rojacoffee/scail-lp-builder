@@ -51,8 +51,16 @@ function userData(e: CapiEvent) {
   return ud;
 }
 
-/** Fire-and-forget: send to every pixel of the brand that has a CAPI token. */
-export function sendCapi(brandId: string, events: CapiEvent[]): void {
+/** Pixels a page uses: the page's own selection when set, otherwise all of the brand's. */
+export function pagePixels(all: string[], pageOverride: string[]): string[] {
+  return pageOverride.length ? all.filter((id) => pageOverride.includes(id)) : all;
+}
+
+/**
+ * Fire-and-forget: send to the page's Meta pixels that have a CAPI token. The
+ * page's pixel selection applies here exactly as it does in the browser.
+ */
+export function sendCapi(brandId: string, events: CapiEvent[], pageOverride: string[]): void {
   if (events.length === 0) return;
   void (async () => {
     const t = await prisma.trackingConfig.findUnique({ where: { brandId } });
@@ -70,7 +78,7 @@ export function sendCapi(brandId: string, events: CapiEvent[]): void {
         ...(e.contentName ? { content_name: e.contentName } : {}),
       },
     }));
-    for (const pixelId of t.metaPixelIds) {
+    for (const pixelId of pagePixels(t.metaPixelIds, pageOverride)) {
       const token = tokens[pixelId];
       if (!token) continue;
       const body = { data, ...(t.metaTestEventCode ? { test_event_code: t.metaTestEventCode } : {}) };

@@ -193,6 +193,7 @@
   // ---------------------------------------------------------------- analytics
   var PAGE = document.body.getAttribute("data-lpb-p");
   var VERSION = document.body.getAttribute("data-lpb-v");
+  var ARM = document.body.getAttribute("data-lpb-x");
   var track = function () {};
   var flush = function () {};
   if (PAGE) {
@@ -242,6 +243,7 @@
       var body = JSON.stringify({
         p: PAGE,
         v: VERSION || undefined,
+        x: ARM || undefined,
         vid: vid,
         sid: sid,
         d: device,

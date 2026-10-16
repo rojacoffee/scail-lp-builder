@@ -281,7 +281,8 @@ export type HeadingProps = Spacing & {
 };
 
 export function HeadingBlock(p: HeadingProps) {
-  const Tag = p.level || "h2";
+  // Saved data is not trusted to hold a valid tag name.
+  const Tag = p.level === "h1" || p.level === "h3" ? p.level : "h2";
   return (
     <div className="lpb-block" id={p.anchor || undefined} style={boxStyle(p)}>
       <Tag

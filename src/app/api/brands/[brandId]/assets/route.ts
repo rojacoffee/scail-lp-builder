@@ -11,6 +11,15 @@ import type { ImageValue } from "@/blocks/media";
 const MAX_BYTES = 15 * 1024 * 1024;
 const WIDTHS = [480, 768, 1080];
 const ACCEPTED = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+// Format is taken from the decoded file, never from the client's label.
+const DECODED: Record<string, { mime: string; ext: string }> = {
+  jpeg: { mime: "image/jpeg", ext: "jpg" },
+  png: { mime: "image/png", ext: "png" },
+  webp: { mime: "image/webp", ext: "webp" },
+  gif: { mime: "image/gif", ext: "gif" },
+};
+// 40 megapixels: far above any banner, low enough to bound decoder memory.
+const SHARP_OPTS = { limitInputPixels: 40_000_000 };
 
 function toImageValue(asset: { id: string; variants: unknown; width: number | null; height: number | null }): ImageValue {
   const variants = (asset.variants ?? {}) as Record<string, string>;
@@ -58,6 +67,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
     return NextResponse.json({ error: "Terlalu banyak upload. Tunggu sebentar." }, { status: 429 });
   }
 
+  // Refuse oversized uploads before buffering the multipart body.
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES + 64 * 1024) {
+    return NextResponse.json({ error: "Ukuran file maksimal 15 MB" }, { status: 413 });
+  }
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File)) return NextResponse.json({ error: "File tidak ditemukan" }, { status: 400 });
@@ -66,16 +79,18 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
 
   const input = Buffer.from(await file.arrayBuffer());
   const id = nanoid(16);
-  const ext = file.type.split("/")[1].replace("jpeg", "jpg");
-  const originalKey = `raw/${brandId}/${id}.${ext}`;
 
   let meta: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
   try {
     // rotate() applies EXIF orientation so phone photos are upright.
-    meta = await sharp(input).rotate().metadata();
+    meta = await sharp(input, SHARP_OPTS).rotate().metadata();
   } catch {
     return NextResponse.json({ error: "Gambar tidak bisa dibaca" }, { status: 422 });
   }
+  const real = meta.format ? DECODED[meta.format] : undefined;
+  if (!real) return NextResponse.json({ error: "Format harus JPG, PNG, WebP, atau GIF" }, { status: 415 });
+  // Originals are private (never served); only the WebP variants are public.
+  const originalKey = `raw/${brandId}/${id}.${real.ext}`;
 
   const asset = await prisma.asset.create({
     data: {
@@ -83,7 +98,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
       kind: "IMAGE",
       originalName: file.name.slice(0, 200),
       originalKey,
-      mime: file.type,
+      mime: real.mime,
       bytes: file.size,
       uploadedById: user.id,
       status: "PROCESSING",
@@ -91,7 +106,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
   });
 
   try {
-    await putObject(originalKey, input, file.type);
+    await putObject(originalKey, input, real.mime);
     const sourceWidth = meta.autoOrient?.width ?? meta.width ?? WIDTHS[WIDTHS.length - 1];
     // Never upscale: only emit widths up to the source width (at least one variant).
     const widths = WIDTHS.filter((w) => w <= sourceWidth);
@@ -100,9 +115,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
     const variants: Record<string, string> = {};
     let finalW: number | null = null;
     let finalH: number | null = null;
-    const animated = file.type === "image/gif" && (meta.pages ?? 1) > 1;
+    const animated = real.mime === "image/gif" && (meta.pages ?? 1) > 1;
     for (const w of widths) {
-      const { data, info } = await sharp(input, { animated })
+      // WebP output carries no EXIF/GPS: sharp drops metadata unless asked to keep it.
+      const { data, info } = await sharp(input, { ...SHARP_OPTS, animated })
         .rotate()
         .resize({ width: w, withoutEnlargement: true })
         .webp({ quality: 80, effort: 4 })
