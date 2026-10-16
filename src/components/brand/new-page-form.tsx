@@ -174,9 +174,9 @@ export function NewPageWizard({
           ) : null}
           {!defaultWa ? (
             <div className="space-y-2">
-              <Label htmlFor="w-wa">Nomor WhatsApp brand (opsional)</Label>
+              <Label htmlFor="w-wa">Nomor WhatsApp untuk halaman ini (opsional)</Label>
               <Input id="w-wa" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="0812xxxxxxx" inputMode="tel" />
-              <p className="text-xs text-muted-foreground">Dipakai tombol chat WA dan form lead. Disimpan sebagai nomor default brand.</p>
+              <p className="text-xs text-muted-foreground">Dipasang ke tombol chat WA dan form lead di halaman ini. Nomor default brand diatur admin Scail.</p>
             </div>
           ) : null}
           <div className="flex gap-2">

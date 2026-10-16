@@ -46,8 +46,8 @@ const CreateSchema = z.object({
 // Buttons that point somewhere else than the main store keep an empty link.
 const OTHER_STORE_ICONS = new Set(["tokopedia", "tiktok", "instagram", "globe", "pin", "phone"]);
 
-/** Fill template buttons from the wizard: main store link and default pixel event. */
-function quickFill(data: unknown, opts: { mainUrl?: string; event?: string }): unknown {
+/** Fill template buttons from the wizard: main store link, default pixel event, WhatsApp number. */
+function quickFill(data: unknown, opts: { mainUrl?: string; event?: string; wa?: string }): unknown {
   const walk = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(walk);
     if (!node || typeof node !== "object") return node;
@@ -59,11 +59,14 @@ function quickFill(data: unknown, opts: { mainUrl?: string; event?: string }): u
       if (a.type === "url") {
         if (opts.mainUrl && !String(a.url ?? "").trim() && !OTHER_STORE_ICONS.has(String(obj.icon ?? ""))) a.url = opts.mainUrl;
         if (opts.event) a.metaEvent = opts.event;
-      } else if (a.type === "whatsapp" && opts.event) {
-        a.metaEvent = "Contact";
+      } else if (a.type === "whatsapp") {
+        if (opts.event) a.metaEvent = "Contact";
+        if (opts.wa && !String(a.waNumber ?? "").trim()) a.waNumber = opts.wa;
       }
       obj.action = a;
     }
+    // Lead forms that continue to WhatsApp.
+    if (obj.after !== undefined && "waTemplate" in obj && opts.wa && !String(obj.waNumber ?? "").trim()) obj.waNumber = opts.wa;
     return obj;
   };
   return walk(data);
@@ -96,15 +99,12 @@ export async function createPageAction(_prev: PageFormState, formData: FormData)
     const t = template.data as { root?: { props?: Record<string, unknown> } };
     data = reId({ ...t, root: { ...(t.root ?? {}), props: { ...(t.root?.props ?? {}), title } } });
     // Links are stored as typed; buttons turn marketplace links into app links at render time.
-    data = quickFill(data, { mainUrl, event: defaultEvent || undefined });
+    // The WhatsApp number only goes into this page; the brand default stays an admin setting.
+    const wa = waNumber ? normalizeWaNumber(waNumber) : "";
+    data = quickFill(data, { mainUrl, event: defaultEvent || undefined, wa: wa.length >= 9 && wa.length <= 15 ? wa : undefined });
   }
 
   const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId } });
-  // The wizard's WhatsApp number becomes the brand default when none is set yet.
-  if (waNumber && !brand.defaultWaNumber) {
-    const n = normalizeWaNumber(waNumber);
-    if (n.length >= 9 && n.length <= 15) await prisma.brand.update({ where: { id: brandId }, data: { defaultWaNumber: n } });
-  }
   const page = await prisma.page.create({
     data: { brandId, title, slug, draftData: data as Prisma.InputJsonValue, updatedById: user.id },
   });
