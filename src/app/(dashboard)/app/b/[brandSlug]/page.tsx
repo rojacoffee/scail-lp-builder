@@ -7,7 +7,7 @@ import { PageBody } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageRowMenu } from "@/components/brand/page-row-menu";
-import { brandOverview, readAnalyticsFilters, wibDate } from "@/lib/analytics/queries";
+import { lifetimeVisitors } from "@/lib/analytics/store";
 
 const STATUS: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
   DRAFT: { label: "Draft", variant: "outline" },
@@ -19,14 +19,12 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
   const { brandSlug } = await params;
   const { brand } = await requireBrandBySlug(brandSlug);
   // Newest first by creation date: a stable order that does not jump around on edits.
-  const [pages, visitors] = await Promise.all([
-    prisma.page.findMany({
-      where: { brandId: brand.id, status: { not: "ARCHIVED" } },
-      orderBy: { createdAt: "desc" },
-      include: { publishedVersion: { select: { version: true, publishedAt: true, data: true } } },
-    }),
-    brandOverview(brand.id, readAnalyticsFilters({ from: wibDate(29), to: wibDate(0) })),
-  ]);
+  const pages = await prisma.page.findMany({
+    where: { brandId: brand.id, status: { not: "ARCHIVED" } },
+    orderBy: { createdAt: "desc" },
+    include: { publishedVersion: { select: { version: true, publishedAt: true, data: true } } },
+  });
+  const visitors = await lifetimeVisitors(pages.map((p) => p.id));
 
   return (
     <PageBody>
@@ -58,7 +56,7 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
             const status = STATUS[p.status] ?? STATUS.DRAFT;
             // Content comparison, not timestamps: publishing itself touches updatedAt.
             const pending = !!p.publishedVersion && JSON.stringify(p.draftData) !== JSON.stringify(p.publishedVersion.data);
-            const v30 = visitors.get(p.id)?.visitors ?? 0;
+            const total = visitors.get(p.id) ?? 0;
             return (
               <div key={p.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
@@ -86,10 +84,10 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
                 <Link
                   href={`/app/b/${brand.slug}/pages/${p.id}/analytics`}
                   className="shrink-0 rounded-lg px-3 py-1 text-right hover:bg-muted sm:w-36"
-                  title="Pengunjung unik 30 hari terakhir"
+                  title="Total pengunjung unik sejak halaman pertama kali dikunjungi"
                 >
-                  <div className="text-lg font-semibold text-ink tabular-nums">{v30.toLocaleString("id-ID")}</div>
-                  <div className="text-xs text-muted-foreground">pengunjung 30 hari</div>
+                  <div className="text-lg font-semibold text-ink tabular-nums">{total.toLocaleString("id-ID")}</div>
+                  <div className="text-xs text-muted-foreground">total pengunjung</div>
                 </Link>
                 <div className="flex items-center gap-2">
                   <Button asChild size="sm">

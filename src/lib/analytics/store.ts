@@ -71,6 +71,20 @@ export async function ensureAnalytics(now = new Date()): Promise<void> {
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS events_page_ts ON analytics.events (page_id, ts)`);
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS events_brand_ts ON analytics.events (brand_id, ts)`);
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS analytics.events_default PARTITION OF analytics.events DEFAULT`);
+  // All-time unique visitors per page. Never pruned (raw events are), so lifetime
+  // totals survive retention. One small row per visitor per page.
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS analytics.page_visitors (
+      page_id text NOT NULL,
+      visitor_id text NOT NULL,
+      first_seen timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (page_id, visitor_id)
+    )`);
+  // Backfill once from raw events (idempotent).
+  await prisma.$executeRawUnsafe(`
+    INSERT INTO analytics.page_visitors (page_id, visitor_id, first_seen)
+    SELECT page_id, visitor_id, min(ts) FROM analytics.events WHERE type = 'pv' GROUP BY 1, 2
+    ON CONFLICT DO NOTHING`);
   for (let i = -1; i <= 2; i++) {
     const from = monthStart(now, i);
     const to = monthStart(now, i + 1);
@@ -95,6 +109,14 @@ export async function ensureAnalytics(now = new Date()): Promise<void> {
   }
 }
 
+/** Lifetime unique visitors per page (survives event retention). */
+export async function lifetimeVisitors(pageIds: string[]): Promise<Map<string, number>> {
+  if (pageIds.length === 0) return new Map();
+  const rows = await prisma.$queryRaw<{ page_id: string; n: bigint }[]>`
+    SELECT page_id, count(*) AS n FROM analytics.page_visitors WHERE page_id = ANY(${pageIds}::text[]) GROUP BY 1`;
+  return new Map(rows.map((r) => [r.page_id, Number(r.n)]));
+}
+
 /** One multi-row insert per batch via UNNEST of column arrays. */
 export async function insertEvents(rows: EventRow[]): Promise<void> {
   if (rows.length === 0) return;
@@ -110,4 +132,11 @@ export async function insertEvents(rows: EventRow[]): Promise<void> {
       ${col("vw")}::int[], ${col("utmSource")}::text[], ${col("utmMedium")}::text[], ${col("utmCampaign")}::text[],
       ${col("utmContent")}::text[], ${col("refHost")}::text[], ${col("country")}::text[]
     )`;
+  const pv = rows.filter((r) => r.type === "pv");
+  if (pv.length) {
+    await prisma.$executeRaw`
+      INSERT INTO analytics.page_visitors (page_id, visitor_id, first_seen)
+      SELECT * FROM unnest(${pv.map((r) => r.pageId)}::text[], ${pv.map((r) => r.visitorId)}::text[], ${pv.map((r) => r.ts)}::timestamptz[])
+      ON CONFLICT DO NOTHING`;
+  }
 }
