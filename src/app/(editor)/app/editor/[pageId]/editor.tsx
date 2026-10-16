@@ -20,7 +20,24 @@ const VIEWPORTS = [
   { width: 1280, height: "auto" as const, label: "Desktop", icon: "Monitor" as const },
 ];
 
-const AUTOSAVE_MS = 2000;
+// No autosave to the server: the saved draft only changes on "Simpan draft" or
+// Publish, so it stays a restore point. Unsaved edits are backed up locally.
+const BACKUP_MS = 1000;
+const backupKey = (pageId: string) => `lpb-draft-backup:${pageId}`;
+type Backup = { revision: number; at: number; data: Data };
+
+function readBackup(pageId: string): Backup | null {
+  try {
+    return JSON.parse(localStorage.getItem(backupKey(pageId)) ?? "null") as Backup | null;
+  } catch {
+    return null;
+  }
+}
+function clearBackup(pageId: string) {
+  try {
+    localStorage.removeItem(backupKey(pageId));
+  } catch {}
+}
 
 /** Saves the draft now without publishing; the live page does not change. */
 function SaveDraftButton({ busy, onSave }: { busy: boolean; onSave: (data: Data) => void }) {
@@ -55,6 +72,11 @@ export function Editor({
   const revision = useRef(page.revision);
   const latest = useRef<Data | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The last draft stored on the server: what "Batalkan perubahan" returns to.
+  const savedJson = useRef(JSON.stringify(page.data));
+  const [editorData, setEditorData] = useState<Data>(page.data as Data);
+  const [editorKey, setEditorKey] = useState(0);
+  const [restorable, setRestorable] = useState<Backup | null>(null);
   const inflight = useRef<Promise<boolean> | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [liveVersion, setLiveVersion] = useState(page.liveVersion);
@@ -91,6 +113,8 @@ export function Editor({
         return false;
       }
       revision.current = json.revision;
+      savedJson.current = JSON.stringify(data);
+      clearBackup(page.id);
       setSaveState(latest.current ? "dirty" : "saved");
       return true;
     })();
@@ -102,19 +126,53 @@ export function Editor({
 
   const onChange = useCallback(
     (data: Data) => {
+      if (JSON.stringify(data) === savedJson.current) {
+        latest.current = null;
+        setSaveState((s) => (s === "conflict" ? s : "saved"));
+        clearBackup(page.id);
+        return;
+      }
       latest.current = data;
       setSaveState((s) => (s === "conflict" ? s : "dirty"));
+      // Local crash backup only; the server draft is untouched until "Simpan draft".
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => void save(), AUTOSAVE_MS);
+      timer.current = setTimeout(() => {
+        try {
+          localStorage.setItem(backupKey(page.id), JSON.stringify({ revision: revision.current, at: Date.now(), data } satisfies Backup));
+        } catch {}
+      }, BACKUP_MS);
     },
-    [save],
+    [page.id],
   );
+
+  // Offer to restore edits left unsaved in this browser (same draft revision only).
+  useEffect(() => {
+    const b = readBackup(page.id);
+    if (b && b.revision === page.revision && JSON.stringify(b.data) !== savedJson.current) setRestorable(b);
+    else if (b) clearBackup(page.id);
+  }, [page.id, page.revision]);
+
+  const loadIntoEditor = useCallback((data: Data, dirty: boolean) => {
+    setEditorData(data);
+    setEditorKey((k) => k + 1);
+    latest.current = dirty ? data : null;
+    setSaveState(dirty ? "dirty" : "saved");
+  }, []);
+
+  const discardChanges = useCallback(() => {
+    if (!confirm("Batalkan semua perubahan sejak draft terakhir disimpan?")) return;
+    if (timer.current) clearTimeout(timer.current);
+    clearBackup(page.id);
+    loadIntoEditor(JSON.parse(savedJson.current) as Data, false);
+    toast.success("Kembali ke draft terakhir yang disimpan");
+  }, [page.id, loadIntoEditor]);
 
   // Warn before leaving with unsaved edits.
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
       if (latest.current || inflight.current) e.preventDefault();
     };
+    // (Unsaved edits also survive in the local backup.)
     addEventListener("beforeunload", handler);
     return () => removeEventListener("beforeunload", handler);
   }, []);
@@ -155,7 +213,7 @@ export function Editor({
 
   const status = {
     saved: { icon: <Check className="size-3.5" />, text: "Draft tersimpan", cls: "text-muted-foreground" },
-    dirty: { icon: <span className="size-1.5 rounded-full bg-warning" />, text: "Belum tersimpan", cls: "text-muted-foreground" },
+    dirty: { icon: <span className="size-1.5 rounded-full bg-warning" />, text: "Ada perubahan belum disimpan", cls: "text-muted-foreground" },
     saving: { icon: <Loader2 className="size-3.5 animate-spin" />, text: "Menyimpan…", cls: "text-muted-foreground" },
     error: { icon: <CircleAlert className="size-3.5" />, text: "Gagal menyimpan, coba lagi", cls: "text-destructive" },
     conflict: { icon: <CircleAlert className="size-3.5" />, text: "Diubah di tempat lain, muat ulang", cls: "text-destructive" },
@@ -164,9 +222,34 @@ export function Editor({
   return (
     <EditorContext.Provider value={{ brandId: brand.id, defaultWa: brand.defaultWa }}>
       <div className="h-dvh">
+        {restorable ? (
+          <div className="fixed inset-x-0 top-0 z-50 flex flex-wrap items-center justify-center gap-3 border-b bg-warning/20 px-4 py-2 text-sm text-ink" role="alert">
+            Ada perubahan dari {new Date(restorable.at).toLocaleString("id-ID")} yang belum disimpan.
+            <Button
+              size="sm"
+              onClick={() => {
+                loadIntoEditor(restorable.data, true);
+                setRestorable(null);
+              }}
+            >
+              Pulihkan
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                clearBackup(page.id);
+                setRestorable(null);
+              }}
+            >
+              Buang
+            </Button>
+          </div>
+        ) : null}
         <Puck
+          key={editorKey}
           config={puckConfig}
-          data={page.data as Data}
+          data={editorData}
           onChange={onChange}
           onPublish={publish}
           metadata={{ defaultWa: brand.defaultWa }}
@@ -188,9 +271,9 @@ export function Editor({
                 <span className={`hidden items-center gap-1.5 text-xs sm:inline-flex ${status.cls}`}>
                   {status.icon} {status.text}
                 </span>
-                {saveState === "error" ? (
-                  <Button size="sm" variant="outline" onClick={() => void save()}>
-                    Simpan ulang
+                {saveState === "dirty" ? (
+                  <Button size="sm" variant="ghost" onClick={discardChanges}>
+                    Batalkan perubahan
                   </Button>
                 ) : null}
                 {liveVersion ? (
