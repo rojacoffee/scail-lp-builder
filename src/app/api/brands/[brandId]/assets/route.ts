@@ -3,7 +3,8 @@ import sharp from "sharp";
 import { nanoid } from "nanoid";
 import { prisma } from "@/lib/prisma";
 import { getUserForBrand } from "@/lib/auth";
-import { freeDiskBytes, publicUrl, putObject, putPrivateObject } from "@/lib/storage";
+import { deleteObject, freeDiskBytes, publicUrl, putObject, putPrivateObject } from "@/lib/storage";
+import { readBodyBytesLimited } from "@/lib/body";
 import { rateLimit } from "@/lib/rate-limit";
 import { csrfCheck } from "@/lib/csrf";
 import type { ImageValue } from "@/blocks/media";
@@ -72,11 +73,13 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
     return NextResponse.json({ error: "Terlalu banyak upload. Tunggu sebentar." }, { status: 429 });
   }
 
-  // Refuse oversized uploads before buffering the multipart body.
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES + 64 * 1024) {
-    return NextResponse.json({ error: "Ukuran file maksimal 15 MB" }, { status: 413 });
+  // Read at most the file limit plus multipart overhead, also for chunked bodies
+  // without Content-Length, and only then parse the multipart data.
+  const body = await readBodyBytesLimited(req, MAX_BYTES + 64 * 1024);
+  if ("error" in body) {
+    return NextResponse.json({ error: body.error === 413 ? "Ukuran file maksimal 15 MB" : "Upload terputus. Coba lagi." }, { status: body.error });
   }
-  const form = await req.formData().catch(() => null);
+  const form = await new Response(new Uint8Array(body.bytes), { headers: { "content-type": req.headers.get("content-type") ?? "" } }).formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File)) return NextResponse.json({ error: "File tidak ditemukan" }, { status: 400 });
   if (file.size > MAX_BYTES) return NextResponse.json({ error: "Ukuran file maksimal 15 MB" }, { status: 413 });
@@ -117,10 +120,11 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
   const reserved = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`upload:${brandId}`}))`;
     const since = new Date(Date.now() - 24 * 60 * 60_000);
-    const counted = { brandId, status: { not: "FAILED" as const } };
+    // Bytes: failed uploads have their files removed, so they stop counting.
+    // Daily count: every attempt counts, failed or not.
     const [used, today] = await Promise.all([
-      tx.asset.aggregate({ where: counted, _sum: { bytes: true } }),
-      tx.asset.count({ where: { ...counted, createdAt: { gte: since } } }),
+      tx.asset.aggregate({ where: { brandId, status: { not: "FAILED" } }, _sum: { bytes: true } }),
+      tx.asset.count({ where: { brandId, createdAt: { gte: since } } }),
     ]);
     if ((used._sum.bytes ?? 0) + file.size > BRAND_QUOTA_BYTES) return { error: "Kuota penyimpanan brand ini (2 GB) sudah penuh. Hubungi tim Scail.", status: 507 } as const;
     if (today >= BRAND_DAILY_UPLOADS) return { error: "Batas upload harian brand ini tercapai. Coba lagi besok.", status: 429 } as const;
@@ -141,7 +145,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
   if ("error" in reserved) return NextResponse.json({ error: reserved.error }, { status: reserved.status });
   const { asset } = reserved;
 
+  // Every file written for this upload, so a failure can remove all of them.
+  const written: string[] = [];
   try {
+    written.push(originalKey);
     await putPrivateObject(originalKey, input);
     const sourceWidth = meta.autoOrient?.width ?? meta.width ?? WIDTHS[WIDTHS.length - 1];
     // Never upscale: only emit widths up to the source width (at least one variant).
@@ -159,6 +166,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
         .webp({ quality: 80, effort: 4 })
         .toBuffer({ resolveWithObject: true });
       const key = `img/${brandId}/${id}-${w}.webp`;
+      written.push(key);
       await putObject(key, data, "image/webp");
       variants[String(w)] = publicUrl(key);
       finalW = info.width;
@@ -172,6 +180,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
     return NextResponse.json({ image: toImageValue(ready) }, { status: 201 });
   } catch (err) {
     console.error("asset processing failed", err);
+    // Remove whatever was written so a failed upload leaves nothing on disk.
+    await Promise.all(written.map((key) => deleteObject(key)));
     await prisma.asset.update({ where: { id: asset.id }, data: { status: "FAILED" } });
     return NextResponse.json({ error: "Gambar tidak bisa diproses" }, { status: 422 });
   }

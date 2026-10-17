@@ -1,5 +1,5 @@
 import "server-only";
-import { mkdir, readFile, statfs, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, statfs, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
@@ -57,6 +57,17 @@ export async function putPrivateObject(key: string, body: Buffer): Promise<void>
   const file = path.join(LOCAL_ROOT, safeKey(key));
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, body);
+}
+
+/** Remove a stored file (cleanup after a failed upload). Missing files are fine. */
+export async function deleteObject(key: string): Promise<void> {
+  key = safeKey(key);
+  if (DRIVER === "r2" && !key.startsWith("raw/")) {
+    const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
+    await r2().send(new DeleteObjectCommand({ Bucket: process.env.R2_BUCKET, Key: key })).catch(() => {});
+    return;
+  }
+  await rm(path.join(LOCAL_ROOT, key), { force: true }).catch(() => {});
 }
 
 /** Free bytes on the disk that holds local storage (the VPS is shared with other apps). */
