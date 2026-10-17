@@ -44,6 +44,15 @@ export function proxy(request: NextRequest) {
     return new NextResponse("Not found", { status: 404 });
   }
 
+  // www.<custom domain> is pointed here when the apex is connected; send it to the apex.
+  if (target.kind === "custom" && target.hostname.startsWith("www.")) {
+    const url = request.nextUrl.clone();
+    url.protocol = "https:";
+    url.host = target.hostname.slice(4);
+    url.port = "";
+    return NextResponse.redirect(url, 301);
+  }
+
   // Custom domains (PRD §4.8) pass the hostname; the route resolves it to a brand.
   const site = target.kind === "custom" ? target.hostname : target.brandSlug;
   const url = request.nextUrl.clone();

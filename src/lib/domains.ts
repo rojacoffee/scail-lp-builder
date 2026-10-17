@@ -30,6 +30,8 @@ export function normalizeHostname(input: string): { hostname: string; zoneName: 
   const root = (process.env.ROOT_DOMAIN ?? "scail.id").toLowerCase();
   if (p.domain === root) return { error: `Subdomain ${root} sudah otomatis tersedia, tidak perlu ditambahkan.` };
   if (host.length > 200) return { error: "Domain terlalu panjang." };
+  // www follows the apex automatically (proxy.ts redirects www.<domain> to <domain>).
+  if (host.startsWith("www.")) return { error: `Tambahkan ${host.slice(4)} saja. Versi www otomatis diarahkan ke sana.` };
   return { hostname: host, zoneName: p.domain };
 }
 
@@ -132,23 +134,30 @@ export async function listZoneRecords(zoneId: string): Promise<ZoneRecord[]> {
   return r.ok ? r.result.map(({ id, type, name, content, proxied, priority }) => ({ id, type, name, content, proxied, priority })) : [];
 }
 
+/** Names pointed at the tunnel: the hostname, plus www when the hostname is the apex (proxy.ts redirects it). */
+function tunnelNames(domain: { hostname: string; zoneName: string }): string[] {
+  return domain.hostname === domain.zoneName ? [domain.hostname, `www.${domain.hostname}`] : [domain.hostname];
+}
+
 /** Point the hostname at the tunnel, replacing any A/AAAA/CNAME on that exact name. */
 export async function confirmDomain(domainId: string) {
   const domain = await prisma.domain.findUnique({ where: { id: domainId } });
   if (!domain?.cfZoneId) return { error: "Domain tidak ditemukan." };
   const records = await listZoneRecords(domain.cfZoneId);
-  for (const rec of records) {
-    if (rec.name === domain.hostname && ["A", "AAAA", "CNAME"].includes(rec.type) && rec.content !== TUNNEL_TARGET) {
-      const del = await cf(`/zones/${domain.cfZoneId}/dns_records/${rec.id}`, { method: "DELETE" });
-      if (!del.ok) return { error: `Gagal menghapus record lama ${rec.type} ${rec.name}.` };
+  for (const name of tunnelNames(domain)) {
+    for (const rec of records) {
+      if (rec.name === name && ["A", "AAAA", "CNAME"].includes(rec.type) && rec.content !== TUNNEL_TARGET) {
+        const del = await cf(`/zones/${domain.cfZoneId}/dns_records/${rec.id}`, { method: "DELETE" });
+        if (!del.ok) return { error: `Gagal menghapus record lama ${rec.type} ${rec.name}.` };
+      }
     }
-  }
-  if (!records.some((r) => r.name === domain.hostname && r.type === "CNAME" && r.content === TUNNEL_TARGET)) {
-    const add = await cf(`/zones/${domain.cfZoneId}/dns_records`, {
-      method: "POST",
-      body: JSON.stringify({ type: "CNAME", name: domain.hostname, content: TUNNEL_TARGET, proxied: true, comment: "Scail LP Builder" }),
-    });
-    if (!add.ok) return { error: `Gagal membuat record: ${add.errors.map((e) => e.message).join("; ")}` };
+    if (!records.some((r) => r.name === name && r.type === "CNAME" && r.content === TUNNEL_TARGET)) {
+      const add = await cf(`/zones/${domain.cfZoneId}/dns_records`, {
+        method: "POST",
+        body: JSON.stringify({ type: "CNAME", name, content: TUNNEL_TARGET, proxied: true, comment: "Scail LP Builder" }),
+      });
+      if (!add.ok) return { error: `Gagal membuat record: ${add.errors.map((e) => e.message).join("; ")}` };
+    }
   }
   await syncZoneCacheRule(domain.cfZoneId);
   await prisma.domain.update({ where: { id: domainId }, data: { status: "PENDING_NS", lastError: null } });
@@ -208,7 +217,8 @@ export async function removeDomain(domainId: string) {
   if (!domain) return { error: "Domain tidak ditemukan." };
   if (domain.cfZoneId) {
     const records = await listZoneRecords(domain.cfZoneId);
-    for (const rec of records.filter((x) => x.name === domain.hostname && x.content === TUNNEL_TARGET)) {
+    const names = tunnelNames(domain);
+    for (const rec of records.filter((x) => names.includes(x.name) && x.content === TUNNEL_TARGET)) {
       await cf(`/zones/${domain.cfZoneId}/dns_records/${rec.id}`, { method: "DELETE" });
     }
   }
