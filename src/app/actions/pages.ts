@@ -124,7 +124,7 @@ async function pageForUser(pageId: string) {
 
 export async function setHomePageAction(pageId: string): Promise<void> {
   const r = await pageForUser(pageId);
-  if (!r) return;
+  if (!r || r.page.status === "ARCHIVED") return;
   await prisma.brand.update({ where: { id: r.page.brandId }, data: { homePageId: pageId } });
   invalidateBrandCache(r.page.brand.slug);
   await writeAuditLog({ userId: r.user.id, brandId: r.page.brandId, action: "brand.set_home", targetType: "page", targetId: pageId });
@@ -134,7 +134,8 @@ export async function setHomePageAction(pageId: string): Promise<void> {
 export async function unpublishPageAction(pageId: string): Promise<void> {
   const r = await pageForUser(pageId);
   if (!r) return;
-  await prisma.page.update({ where: { id: pageId }, data: { status: "UNPUBLISHED" } });
+  const res = await prisma.page.updateMany({ where: { id: pageId, status: "PUBLISHED" }, data: { status: "UNPUBLISHED" } });
+  if (res.count === 0) return;
   invalidateBrandCache(r.page.brand.slug);
   await writeAuditLog({ userId: r.user.id, brandId: r.page.brandId, action: "page.unpublish", targetType: "page", targetId: pageId });
   revalidatePath(`/app/b/${r.page.brand.slug}`);
@@ -143,7 +144,9 @@ export async function unpublishPageAction(pageId: string): Promise<void> {
 export async function republishPageAction(pageId: string): Promise<void> {
   const r = await pageForUser(pageId);
   if (!r || !r.page.publishedVersionId) return;
-  await prisma.page.update({ where: { id: pageId }, data: { status: "PUBLISHED" } });
+  // Only an offline page goes live again; a page in the trash must be restored first.
+  const res = await prisma.page.updateMany({ where: { id: pageId, status: "UNPUBLISHED", publishedVersionId: { not: null } }, data: { status: "PUBLISHED" } });
+  if (res.count === 0) return;
   invalidateBrandCache(r.page.brand.slug);
   await writeAuditLog({ userId: r.user.id, brandId: r.page.brandId, action: "page.republish", targetType: "page", targetId: pageId });
   revalidatePath(`/app/b/${r.page.brand.slug}`);

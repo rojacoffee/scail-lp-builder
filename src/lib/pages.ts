@@ -58,6 +58,8 @@ export async function publishPage(pageId: string, userId: string, expectedRevisi
     }
     const parsed = parsePageData(page.draftData);
     if (!parsed.ok) return { ok: false as const, status: 422, error: parsed.error };
+    // Everything that inspects the content runs before anything is written.
+    const issues = trackingIssues(parsed.data, brandHasPixel);
     const root = (parsed.data.root?.props ?? {}) as { title?: string; description?: string };
     const last = await tx.pageVersion.findFirst({ where: { pageId }, orderBy: { version: "desc" }, select: { version: true } });
     const next = (last?.version ?? 0) + 1;
@@ -71,11 +73,11 @@ export async function publishPage(pageId: string, userId: string, expectedRevisi
       },
     });
     await tx.page.update({ where: { id: pageId }, data: { publishedVersionId: v.id, status: "PUBLISHED" } });
-    return { ok: true as const, version: next, data: parsed.data };
+    return { ok: true as const, version: next, issues };
   });
   if (!out.ok) return out;
 
-  const issues = trackingIssues(out.data, brandHasPixel);
+  const { issues } = out;
   invalidateBrandCache(brand.brand.slug);
   await writeAuditLog({ userId, brandId: brand.brandId, action: "page.publish", targetType: "page", targetId: pageId, meta: { version: out.version, issues: issues.length } });
   return { ok: true, version: out.version, issues };

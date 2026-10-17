@@ -21,10 +21,19 @@ export function renderBlocks(blocks: BlockData[] | undefined, ctx: RenderCtx): R
     const children = slotProp ? renderBlocks(block.props[slotProp] as BlockData[] | undefined, ctx) : undefined;
     return (
       <BlockShell key={block.props.id ?? i} id={block.props.id}>
-        {render(block.props, ctx, children)}
+        {safeRender(() => render(block.props, ctx, children), block.type)}
       </BlockShell>
     );
   });
+}
+
+function safeRender(fn: () => ReactNode, type: string): ReactNode {
+  try {
+    return fn();
+  } catch (e) {
+    console.error("block render failed", type, e);
+    return null;
+  }
 }
 
 /** data-b carries the block id for the analytics tracker (clicks, section views). */

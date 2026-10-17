@@ -102,9 +102,10 @@ function AssetLibrary({ brandId, onPick, onClose }: { brandId: string; onPick: (
   useEffect(() => {
     closeRef.current = onClose;
   });
+  // Captured during the first render, before the search box's autoFocus moves focus.
+  const [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)));
   // Modal focus: Tab cycles inside the dialog, Escape closes, focus returns to the opener.
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         closeRef.current();
@@ -127,9 +128,10 @@ function AssetLibrary({ brandId, onPick, onClose }: { brandId: string; onPick: (
     addEventListener("keydown", onKey);
     return () => {
       removeEventListener("keydown", onKey);
-      opener?.focus?.();
+      // After unmount, once the overlay is gone.
+      requestAnimationFrame(() => opener?.focus?.());
     };
-  }, []);
+  }, [opener]);
 
   return (
     <div

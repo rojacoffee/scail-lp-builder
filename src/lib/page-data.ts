@@ -2,6 +2,8 @@
 import { z } from "zod";
 import { actionHasEvent, actionHref, META_TO_TIKTOK, withActionDefaults, type MetaEvent } from "@/blocks/action";
 import { BLOCK_RENDERS, SLOT_PROPS } from "@/blocks/registry";
+import { BLOCK_DEFAULTS } from "@/blocks/defaults";
+import { DEFAULT_ROOT } from "@/blocks/root";
 import { walkBlocks, type BlockData, type PageData } from "@/blocks/render";
 
 const MAX_BLOCKS = 500;
@@ -13,6 +15,46 @@ const shallowBlock = z.object({
   type: z.string().refine((t) => Object.hasOwn(BLOCK_RENDERS, t), "Block tidak dikenal"),
   props: z.record(z.string(), z.unknown()),
 });
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Props must have the same kind of value as the block's defaults (text stays
+ * text, lists stay lists, images/actions are objects or null), recursively into
+ * list items and nested objects. Unknown keys are left alone. Returns the path
+ * of the first mismatch, or null.
+ */
+function propShapeError(value: Record<string, unknown>, template: Record<string, unknown>, path: string): string | null {
+  for (const [key, want] of Object.entries(template)) {
+    if (!Object.hasOwn(value, key)) continue;
+    const got = value[key];
+    const at = `${path}.${key}`;
+    if (got === undefined) continue;
+    if (want === null) {
+      if (got !== null && !isPlainObject(got)) return at;
+    } else if (Array.isArray(want)) {
+      if (!Array.isArray(got)) return at;
+      const item = want[0];
+      for (const [i, el] of got.entries()) {
+        if (!isPlainObject(el)) return `${at}[${i}]`;
+        if (isPlainObject(item)) {
+          const err = propShapeError(el, item, `${at}[${i}]`);
+          if (err) return err;
+        }
+      }
+    } else if (isPlainObject(want)) {
+      if (!isPlainObject(got)) return at;
+      const err = propShapeError(got, want, at);
+      if (err) return err;
+    } else if (typeof want === "number") {
+      // Editor number inputs can hold "" or a numeric string while being edited.
+      if (typeof got !== "number" && !(typeof got === "string" && (got === "" || Number.isFinite(Number(got))))) return at;
+    } else if (typeof got !== typeof want) {
+      return at;
+    }
+  }
+  return null;
+}
 
 /** Slot props must be arrays of blocks, nested no deeper than MAX_DEPTH. */
 function checkBlocks(blocks: unknown, depth: number, ctx: z.RefinementCtx, count: { n: number }) {
@@ -28,6 +70,11 @@ function checkBlocks(blocks: unknown, depth: number, ctx: z.RefinementCtx, count
     }
     if (++count.n > MAX_BLOCKS) {
       ctx.addIssue({ code: "custom", message: "Terlalu banyak block" });
+      return;
+    }
+    const shapeErr = propShapeError(b.data.props, (BLOCK_DEFAULTS[b.data.type] ?? {}) as Record<string, unknown>, b.data.type);
+    if (shapeErr) {
+      ctx.addIssue({ code: "custom", message: `Isi block tidak valid (${shapeErr})` });
       return;
     }
     const slot = Object.hasOwn(SLOT_PROPS, b.data.type) ? SLOT_PROPS[b.data.type] : undefined;
@@ -51,6 +98,8 @@ export const pageDataSchema = z
     zones: z.record(z.string(), z.array(blockSchema)).optional(),
   })
   .superRefine((d, ctx) => {
+    const rootErr = isPlainObject(d.root?.props) ? propShapeError(d.root.props, DEFAULT_ROOT as unknown as Record<string, unknown>, "root") : null;
+    if (rootErr) ctx.addIssue({ code: "custom", message: `Pengaturan halaman tidak valid (${rootErr})` });
     const count = { n: 0 };
     checkBlocks(d.content, 1, ctx, count);
     for (const zone of Object.values(d.zones ?? {})) checkBlocks(zone, 1, ctx, count);
@@ -62,7 +111,7 @@ const MAX_JSON_BYTES = 1_500_000;
 
 export function parsePageData(input: unknown): { ok: true; data: PageData } | { ok: false; error: string } {
   const parsed = pageDataSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Format data halaman tidak valid" };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues.find((i) => i.code === "custom")?.message ?? "Format data halaman tidak valid" };
   if (JSON.stringify(parsed.data).length > MAX_JSON_BYTES) return { ok: false, error: "Halaman terlalu besar" };
   return { ok: true, data: parsed.data as PageData };
 }

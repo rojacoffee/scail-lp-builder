@@ -81,14 +81,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
   if (!(file instanceof File)) return NextResponse.json({ error: "File tidak ditemukan" }, { status: 400 });
   if (file.size > MAX_BYTES) return NextResponse.json({ error: "Ukuran file maksimal 15 MB" }, { status: 413 });
 
-  const since = new Date(Date.now() - 24 * 60 * 60_000);
-  const [used, today, free] = await Promise.all([
-    prisma.asset.aggregate({ where: { brandId }, _sum: { bytes: true } }),
-    prisma.asset.count({ where: { brandId, createdAt: { gte: since } } }),
-    freeDiskBytes(),
-  ]);
-  if ((used._sum.bytes ?? 0) + file.size > BRAND_QUOTA_BYTES) return NextResponse.json({ error: "Kuota penyimpanan brand ini (2 GB) sudah penuh. Hubungi tim Scail." }, { status: 507 });
-  if (today >= BRAND_DAILY_UPLOADS) return NextResponse.json({ error: "Batas upload harian brand ini tercapai. Coba lagi besok." }, { status: 429 });
+  const free = await freeDiskBytes();
   if (free < MIN_FREE_DISK) {
     console.error("upload refused: disk almost full", free);
     return NextResponse.json({ error: "Penyimpanan server sedang penuh. Hubungi tim Scail." }, { status: 507 });
@@ -119,18 +112,34 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
   // Originals are private (never served); only the WebP variants are public.
   const originalKey = `raw/${brandId}/${id}.${real.ext}`;
 
-  const asset = await prisma.asset.create({
-    data: {
-      brandId,
-      kind: "IMAGE",
-      originalName: file.name.slice(0, 200),
-      originalKey,
-      mime: real.mime,
-      bytes: file.size,
-      uploadedById: user.id,
-      status: "PROCESSING",
-    },
+  // Quota check and the asset row that claims it happen under a per-brand lock, so
+  // parallel uploads cannot all see the last free slot. Failed uploads stop counting.
+  const reserved = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`upload:${brandId}`}))`;
+    const since = new Date(Date.now() - 24 * 60 * 60_000);
+    const counted = { brandId, status: { not: "FAILED" as const } };
+    const [used, today] = await Promise.all([
+      tx.asset.aggregate({ where: counted, _sum: { bytes: true } }),
+      tx.asset.count({ where: { ...counted, createdAt: { gte: since } } }),
+    ]);
+    if ((used._sum.bytes ?? 0) + file.size > BRAND_QUOTA_BYTES) return { error: "Kuota penyimpanan brand ini (2 GB) sudah penuh. Hubungi tim Scail.", status: 507 } as const;
+    if (today >= BRAND_DAILY_UPLOADS) return { error: "Batas upload harian brand ini tercapai. Coba lagi besok.", status: 429 } as const;
+    const asset = await tx.asset.create({
+      data: {
+        brandId,
+        kind: "IMAGE",
+        originalName: file.name.slice(0, 200),
+        originalKey,
+        mime: real.mime,
+        bytes: file.size,
+        uploadedById: user.id,
+        status: "PROCESSING",
+      },
+    });
+    return { asset } as const;
   });
+  if ("error" in reserved) return NextResponse.json({ error: reserved.error }, { status: reserved.status });
+  const { asset } = reserved;
 
   try {
     await putPrivateObject(originalKey, input);

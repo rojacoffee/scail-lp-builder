@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
     ];
   },
   experimental: {
+    // Bodies buffered by proxy.ts: drafts and server actions fit well under this.
+    proxyClientMaxBodySize: "5mb",
     serverActions: {
       allowedOrigins: ["lp.scail.id", "localhost:4005", "100.100.201.106:4005"],
       bodySizeLimit: "4mb",

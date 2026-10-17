@@ -83,9 +83,16 @@ export async function startExperimentAction(id: string): Promise<ExpState> {
   if (exp.status === "STOPPED") return { error: "Test yang sudah dihentikan tidak bisa dimulai lagi. Buat test baru." };
   const notLive = exp.variants.filter((v) => v.page.status !== "PUBLISHED");
   if (notLive.length) return { error: `Publish dulu varian ${notLive.map((v) => v.label).join(", ")} sebelum memulai.` };
-  const busy = await prisma.experiment.findFirst({ where: { brandId: exp.brandId, status: "RUNNING", controlPageId: exp.controlPageId, NOT: { id } } });
-  if (busy) return { error: "Halaman A sedang dipakai A/B test lain yang berjalan." };
-  await prisma.experiment.update({ where: { id }, data: { status: "RUNNING", startedAt: new Date() } });
+  // One running test per entry URL: check and start under a lock on the control page,
+  // so two starts at the same moment cannot both win.
+  const started = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`exp-control:${exp.controlPageId}`}))`;
+    const busy = await tx.experiment.findFirst({ where: { status: "RUNNING", controlPageId: exp.controlPageId, NOT: { id } }, select: { id: true } });
+    if (busy) return false;
+    const res = await tx.experiment.updateMany({ where: { id, status: "DRAFT" }, data: { status: "RUNNING", startedAt: new Date() } });
+    return res.count === 1;
+  });
+  if (!started) return { error: "Halaman A sedang dipakai A/B test lain yang berjalan." };
   await writeAuditLog({ userId: r.user.id, brandId: exp.brandId, action: "experiment.start", targetType: "experiment", targetId: id });
   refresh(exp.brandId, exp.brand.slug, id);
   return {};

@@ -43,5 +43,8 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|lpb/|lpb-media/).*)"],
+  // The upload route skips the proxy: the proxy buffers request bodies (capped by
+  // proxyClientMaxBodySize), and images may be up to 15 MB. The route does its own
+  // auth, CSRF and size checks, and session cookies are host-only to lp.scail.id.
+  matcher: ["/((?!_next/static|lpb/|lpb-media/|api/brands/[^/]+/assets$).*)"],
 };
