@@ -3,7 +3,7 @@ import { resolveNs, resolveTxt } from "node:dns/promises";
 import { randomBytes } from "node:crypto";
 import { parse } from "tldts";
 import { prisma } from "@/lib/prisma";
-import { cf, cloudflareConfigured, upsertCacheRule } from "@/lib/cloudflare";
+import { cf, cloudflareConfigured, deleteZoneRule, setZoneSetting, upsertCacheRule, upsertZoneRule } from "@/lib/cloudflare";
 
 // Custom domains by NS delegation (PRD §4.8, merchant.id style): the brand's
 // registrable domain becomes a Cloudflare zone in Scail's account, the brand
@@ -160,8 +160,30 @@ export async function confirmDomain(domainId: string) {
     }
   }
   await syncZoneCacheRule(domain.cfZoneId);
+  await syncZoneEdge(domain);
   await prisma.domain.update({ where: { id: domainId }, data: { status: "PENDING_NS", lastError: null } });
   return checkDomain(domainId);
+}
+
+const wwwRuleName = (apex: string) => `Scail LP Builder: www.${apex} to ${apex}`;
+
+/**
+ * Do the https and www redirects at the edge. proxy.ts does the same at the
+ * origin, so a zone where these calls fail still behaves.
+ */
+export async function syncZoneEdge(domain: { hostname: string; zoneName: string; cfZoneId: string | null }) {
+  if (!domain.cfZoneId) return;
+  await setZoneSetting(domain.cfZoneId, "always_use_https", "on");
+  if (domain.hostname !== domain.zoneName) return;
+  await upsertZoneRule(domain.cfZoneId, "http_request_dynamic_redirect", {
+    description: wwwRuleName(domain.hostname),
+    expression: `(http.host eq ${JSON.stringify(`www.${domain.hostname}`)})`,
+    action: "redirect",
+    action_parameters: {
+      from_value: { status_code: 301, target_url: { expression: `concat("https://${domain.hostname}", http.request.uri.path)` }, preserve_query_string: true },
+    },
+    enabled: true,
+  });
 }
 
 /** Edge-cache the brand's hostnames in this zone; purge happens on publish. */
@@ -221,6 +243,7 @@ export async function removeDomain(domainId: string) {
     for (const rec of records.filter((x) => names.includes(x.name) && x.content === TUNNEL_TARGET)) {
       await cf(`/zones/${domain.cfZoneId}/dns_records/${rec.id}`, { method: "DELETE" });
     }
+    await deleteZoneRule(domain.cfZoneId, "http_request_dynamic_redirect", wwwRuleName(domain.hostname));
   }
   await prisma.domain.delete({ where: { id: domainId } });
   invalidateHostCache();

@@ -1,7 +1,7 @@
 import "server-only";
 
-// Cloudflare API helpers (zone scail.id). Token scopes: Cache Purge, DNS edit,
-// SSL and Certificates edit, Cache Rules edit.
+// Cloudflare API helpers (zone scail.id and brand zones). Token scopes: Cache Purge,
+// DNS edit, SSL and Certificates edit, Cache Rules edit, Zone Settings edit, Single Redirect edit.
 
 const API = "https://api.cloudflare.com/client/v4";
 
@@ -23,30 +23,50 @@ export async function cf<T = unknown>(path: string, init: RequestInit = {}): Pro
   return { ok: res.ok && !!json.success, status: res.status, result: json.result as T, errors: json.errors ?? [] };
 }
 
-type CacheRule = { description: string; expression: string; action: string; action_parameters: unknown; enabled: boolean };
-type Ruleset = { id: string; rules?: (CacheRule & { id: string })[] };
+type ZoneRule = { description: string; expression: string; action: string; action_parameters: unknown; enabled: boolean };
+type Ruleset = { id: string; rules?: (ZoneRule & { id: string })[] };
+type Phase = "http_request_cache_settings" | "http_request_dynamic_redirect";
 
 /**
- * Create or update one cache rule, matched by its description, without touching
- * the zone's other cache rules (a PUT on the entrypoint would replace them all).
+ * Create or update one rule in a zone's phase entrypoint, matched by its
+ * description, without touching the zone's other rules (a PUT on the entrypoint
+ * would replace them all).
  */
-export async function upsertCacheRule(zoneId: string, rule: CacheRule): Promise<boolean> {
-  const entry = await cf<Ruleset>(`/zones/${zoneId}/rulesets/phases/http_request_cache_settings/entrypoint`);
+export async function upsertZoneRule(zoneId: string, phase: Phase, rule: ZoneRule): Promise<boolean> {
+  const entry = await cf<Ruleset>(`/zones/${zoneId}/rulesets/phases/${phase}/entrypoint`);
   if (entry.status === 404) {
-    // No cache rules in this zone yet: creating the entrypoint cannot drop anything.
-    const r = await cf(`/zones/${zoneId}/rulesets/phases/http_request_cache_settings/entrypoint`, { method: "PUT", body: JSON.stringify({ rules: [rule] }) });
-    if (!r.ok) console.error("cache rule create failed", zoneId, r.errors);
+    // No rules in this phase yet: creating the entrypoint cannot drop anything.
+    const r = await cf(`/zones/${zoneId}/rulesets/phases/${phase}/entrypoint`, { method: "PUT", body: JSON.stringify({ rules: [rule] }) });
+    if (!r.ok) console.error("zone rule create failed", zoneId, phase, r.errors);
     return r.ok;
   }
   if (!entry.ok) {
-    console.error("cache rule read failed", zoneId, entry.status, entry.errors);
+    console.error("zone rule read failed", zoneId, phase, entry.status, entry.errors);
     return false;
   }
   const existing = entry.result.rules?.find((r) => r.description === rule.description);
   const r = existing
     ? await cf(`/zones/${zoneId}/rulesets/${entry.result.id}/rules/${existing.id}`, { method: "PATCH", body: JSON.stringify(rule) })
     : await cf(`/zones/${zoneId}/rulesets/${entry.result.id}/rules`, { method: "POST", body: JSON.stringify(rule) });
-  if (!r.ok) console.error("cache rule upsert failed", zoneId, r.errors);
+  if (!r.ok) console.error("zone rule upsert failed", zoneId, phase, r.errors);
+  return r.ok;
+}
+
+/** Remove the rule with this description, if any. */
+export async function deleteZoneRule(zoneId: string, phase: Phase, description: string): Promise<void> {
+  const entry = await cf<Ruleset>(`/zones/${zoneId}/rulesets/phases/${phase}/entrypoint`);
+  const existing = entry.ok ? entry.result.rules?.find((r) => r.description === description) : undefined;
+  if (existing) await cf(`/zones/${zoneId}/rulesets/${entry.result.id}/rules/${existing.id}`, { method: "DELETE" });
+}
+
+export function upsertCacheRule(zoneId: string, rule: ZoneRule): Promise<boolean> {
+  return upsertZoneRule(zoneId, "http_request_cache_settings", rule);
+}
+
+/** Change one zone setting, e.g. always_use_https. */
+export async function setZoneSetting(zoneId: string, setting: string, value: unknown): Promise<boolean> {
+  const r = await cf(`/zones/${zoneId}/settings/${setting}`, { method: "PATCH", body: JSON.stringify({ value }) });
+  if (!r.ok) console.error("zone setting failed", zoneId, setting, r.errors);
   return r.ok;
 }
 
