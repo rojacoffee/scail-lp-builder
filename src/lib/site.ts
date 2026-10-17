@@ -10,7 +10,7 @@ import { isImage } from "@/blocks/media";
 import { brandPageUrl } from "@/lib/hosts";
 import { pixelHeadHtml } from "@/lib/tracking";
 import { pagePixels } from "@/lib/capi";
-import { purgeUrls } from "@/lib/cloudflare";
+import { purgeHosts } from "@/lib/cloudflare";
 import { resolveCustomHost } from "@/lib/domains";
 import { escapeHtml, renderToHtml, styleToString } from "@/lib/html";
 
@@ -25,36 +25,26 @@ const globalCache = globalThis as unknown as { __lpbSiteCache?: Map<string, Cach
 const cache = (globalCache.__lpbSiteCache ??= new Map<string, CacheEntry>());
 const MAX_ENTRIES = 500;
 
-/**
- * Drop a brand's rendered pages here and at the Cloudflare edge. `oldSlugs` are
- * paths that no longer belong to a live page (renamed or trashed) but may still
- * be cached; the current state alone cannot name them.
- */
-export function invalidateBrandCache(brandSlug: string, oldSlugs: string[] = []) {
+/** Drop a brand's rendered pages here and at the Cloudflare edge. */
+export function invalidateBrandCache(brandSlug: string) {
   for (const key of cache.keys()) if (key.startsWith(`${brandSlug}|`)) cache.delete(key);
-  void purgeBrandEdge(brandSlug, oldSlugs).catch((e) => console.error("edge purge failed", brandSlug, e));
+  void purgeBrandEdge(brandSlug).catch((e) => console.error("edge purge failed", brandSlug, e));
 }
 
-async function purgeBrandEdge(brandSlug: string, oldSlugs: string[]) {
+async function purgeBrandEdge(brandSlug: string) {
   const brand = await prisma.brand.findUnique({
     where: { slug: brandSlug },
-    select: {
-      slug: true,
-      pages: { where: { status: { not: "ARCHIVED" } }, select: { slug: true } },
-      domains: { where: { status: "ACTIVE" }, select: { hostname: true, cfZoneId: true, kind: true } },
-    },
+    select: { slug: true, domains: { where: { status: "ACTIVE" }, select: { hostname: true, cfZoneId: true, kind: true } } },
   });
   if (!brand) return;
-  // Every page plus the bare host (home page); unpublished pages too, so their 404 replaces the cached copy.
-  const slugs = [...new Set([...brand.pages.map((p) => p.slug), ...oldSlugs])];
-  const paths = ["", ...slugs];
-  const urls = [brandPageUrl(brand.slug, null), ...slugs.map((s) => brandPageUrl(brand.slug, s))].filter((u) => u.startsWith("https://"));
-  await purgeUrls(urls);
+  // Whole hosts: covers every page, renamed and trashed slugs, and the bare host (home page).
+  const base = brandPageUrl(brand.slug, null);
+  if (base.startsWith("https://")) await purgeHosts([new URL(base).hostname]);
   // Custom domains live in their own zones; purge is per zone.
   for (const d of brand.domains) {
     // NS domains purge in their own zone; CNAME (SaaS) hostnames are cached under scail.id.
     const zoneId = d.kind === "SAAS" ? process.env.CLOUDFLARE_ZONE_ID : d.cfZoneId;
-    if (zoneId) await purgeUrls(paths.map((p) => `https://${d.hostname}/${p}`), zoneId);
+    if (zoneId) await purgeHosts([d.hostname], zoneId);
   }
 }
 

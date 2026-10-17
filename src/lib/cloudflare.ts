@@ -50,6 +50,22 @@ export async function upsertCacheRule(zoneId: string, rule: CacheRule): Promise<
   return r.ok;
 }
 
+/**
+ * Purge everything cached for these hostnames. Purge by URL is not used for
+ * pages: Cloudflare answers success but keeps the cached page (seen 2026-10-17,
+ * likely the Vary header Next sends), while purge by host evicts it.
+ */
+export async function purgeHosts(hosts: string[], zoneId = process.env.CLOUDFLARE_ZONE_ID): Promise<void> {
+  if (!cloudflareConfigured() || hosts.length === 0) return;
+  for (let i = 0; i < hosts.length; i += 30) {
+    const batch = hosts.slice(i, i + 30);
+    const r = await cf(`/zones/${zoneId}/purge_cache`, { method: "POST", body: JSON.stringify({ hosts: batch }) }).catch(
+      (e: unknown) => ({ ok: false, status: 0, errors: [{ message: String(e) }] }),
+    );
+    if (!r.ok) console.error("cloudflare purge failed", batch, r.errors);
+  }
+}
+
 /** Purge exact URLs from the edge cache, in batches of 30 (Free plan limit per call). */
 export async function purgeUrls(urls: string[], zoneId = process.env.CLOUDFLARE_ZONE_ID): Promise<void> {
   if (!cloudflareConfigured() || urls.length === 0) return;
