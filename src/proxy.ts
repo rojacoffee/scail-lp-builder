@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveHost } from "@/lib/hosts";
+import { CSP_HEADER, dashboardCsp } from "@/lib/csp";
 
 // Next 16 renamed Middleware to Proxy. One app serves two kinds of hosts:
 //   lp.scail.id (and localhost / Tailscale IP)  → dashboard + editor
@@ -27,7 +28,15 @@ export function proxy(request: NextRequest) {
       url.searchParams.set("next", pathname);
       return NextResponse.redirect(url);
     }
-    return NextResponse.next();
+    if (pathname.startsWith("/api")) return NextResponse.next();
+    // Next reads the nonce from the request's CSP header and stamps it on its own scripts.
+    const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+    const csp = dashboardCsp(nonce, process.env.NODE_ENV === "development");
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set(CSP_HEADER, csp);
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    response.headers.set(CSP_HEADER, csp);
+    return response;
   }
 
   // Brand and custom hosts: never expose dashboard or API routes here.
