@@ -15,6 +15,13 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: securityHeaders },
       // The dashboard must never be framed; published pages may be (e.g. previews).
       { source: "/(app|login)(.*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
+      // Landing-page assets. Logos change rarely; the runtime URL carries a content hash (?v=).
+      { source: "/lpb/logo/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, s-maxage=604800" }] },
+      {
+        source: "/lpb/runtime.js",
+        has: [{ type: "query", key: "v" }],
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
     ];
   },
   experimental: {
