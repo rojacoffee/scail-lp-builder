@@ -27,18 +27,26 @@ export async function runOptimizerAction(pageId: string, days: number): Promise<
   const user = await getUserForBrand(page.brandId);
   if (!user) return { error: "Tidak diizinkan." };
   if (running.has(pageId)) return { error: "Analisa untuk halaman ini masih berjalan." };
-  // Daily budgets counted from stored runs (they survive restarts). The model quota
-  // is shared with other apps, so there is a brand cap and an overall cap as well.
-  const since = new Date(Date.now() - 24 * 60 * 60_000);
-  const [perPage, perBrand, overall] = await Promise.all([
-    prisma.aiReview.count({ where: { pageId, createdAt: { gte: since } } }),
-    prisma.aiReview.count({ where: { brandId: page.brandId, createdAt: { gte: since } } }),
-    prisma.aiReview.count({ where: { createdAt: { gte: since } } }),
-  ]);
-  if (perPage >= AI_PER_PAGE_DAY) return { error: `Batas ${AI_PER_PAGE_DAY} analisa per halaman per hari tercapai.` };
-  if (perBrand >= AI_PER_BRAND_DAY) return { error: `Batas ${AI_PER_BRAND_DAY} analisa per brand per hari tercapai.` };
-  if (overall >= AI_OVERALL_DAY) return { error: "Kuota AI hari ini sudah habis. Coba lagi besok." };
   if (!rateLimit(`ai-brand-burst:${page.brandId}`, 3, 60_000).ok) return { error: "Terlalu banyak analisa sekaligus. Tunggu sebentar." };
+  // Reserve one run before calling the model: the check and the reservation happen
+  // under one lock, and the ledger is the audit log, which deleting a page or its
+  // reviews does not erase. The model quota is shared with other apps.
+  const since = new Date(Date.now() - 24 * 60 * 60_000);
+  const verdict = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ai-quota'))`;
+    const used = { action: "ai.reserve", createdAt: { gte: since } };
+    const [perPage, perBrand, overall] = await Promise.all([
+      tx.auditLog.count({ where: { ...used, targetId: pageId } }),
+      tx.auditLog.count({ where: { ...used, brandId: page.brandId } }),
+      tx.auditLog.count({ where: used }),
+    ]);
+    if (perPage >= AI_PER_PAGE_DAY) return `Batas ${AI_PER_PAGE_DAY} analisa per halaman per hari tercapai.`;
+    if (perBrand >= AI_PER_BRAND_DAY) return `Batas ${AI_PER_BRAND_DAY} analisa per brand per hari tercapai.`;
+    if (overall >= AI_OVERALL_DAY) return "Kuota AI hari ini sudah habis. Coba lagi besok.";
+    await tx.auditLog.create({ data: { userId: user.id, brandId: page.brandId, action: "ai.reserve", targetType: "page", targetId: pageId } });
+    return null;
+  });
+  if (verdict) return { error: verdict };
 
   const span = [7, 14, 30].includes(days) ? days : 14;
   const f = readAnalyticsFilters({ from: wibDate(span - 1), to: wibDate(0) });
