@@ -190,7 +190,7 @@ export function HeatmapView({ previewUrl, width, points }: { previewUrl: string;
       <div ref={wrapRef} className="w-full overflow-hidden rounded-xl border bg-muted/40">
         <div style={{ width: width * scale, height: height * scale }} className="mx-auto">
           <div className="relative origin-top-left" style={{ width, height, transform: `scale(${scale})` }}>
-            <iframe ref={frameRef} src={previewUrl} title="Preview halaman" className="absolute inset-0 block border-0 bg-white" style={{ width, height }} scrolling="no" />
+            <iframe ref={frameRef} src={previewUrl} title="Preview halaman" sandbox="allow-same-origin" className="absolute inset-0 block border-0 bg-white" style={{ width, height }} scrolling="no" />
             <canvas ref={canvasRef} className="pointer-events-none absolute inset-0" style={{ width, height, opacity }} />
           </div>
         </div>

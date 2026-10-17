@@ -28,6 +28,13 @@ export async function freeSlug(brandId: string, base: string, suffix: string): P
   return null;
 }
 
+/** Pages a brand may keep outside the trash. */
+export const MAX_PAGES_PER_BRAND = 200;
+
+export async function brandHasRoomForPage(brandId: string): Promise<boolean> {
+  return (await prisma.page.count({ where: { brandId, status: { not: "ARCHIVED" } } })) < MAX_PAGES_PER_BRAND;
+}
+
 export function slugify(input: string): string {
   return input
     .toLowerCase()

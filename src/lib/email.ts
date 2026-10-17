@@ -41,6 +41,11 @@ export function notifyNewLead(leadId: string): void {
       console.warn("lead email skipped: hourly cap reached", lead.brandId);
       return;
     }
+    // Overall ceiling, so spam on several brands at once cannot burn the sending quota.
+    if (!rateLimit("lead-mail:global", 300, 60 * 60_000).ok) {
+      console.warn("lead email skipped: global hourly cap reached");
+      return;
+    }
 
     const f = lead.fields as { values?: Record<string, string>; labels?: Record<string, string> };
     const a = lead.attribution as Record<string, string>;

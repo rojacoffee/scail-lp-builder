@@ -10,12 +10,16 @@ import { readAnalyticsFilters, wibDate } from "@/lib/analytics/queries";
 import { buildOptimizerContext } from "@/lib/ai/context";
 import { runOptimizer, type OptimizerResult } from "@/lib/ai/optimizer";
 import { applyOps } from "@/lib/ai/apply";
-import { freeSlug } from "@/lib/pages";
+import { brandHasRoomForPage, freeSlug } from "@/lib/pages";
 import type { PageData } from "@/blocks/render";
 import type { Prisma } from "@/generated/prisma/client";
 
 const g = globalThis as unknown as { __lpbAiRunning?: Set<string> };
 const running = (g.__lpbAiRunning ??= new Set());
+
+const AI_PER_PAGE_DAY = 10;
+const AI_PER_BRAND_DAY = 30;
+const AI_OVERALL_DAY = 150;
 
 export async function runOptimizerAction(pageId: string, days: number): Promise<{ error?: string; reviewId?: string }> {
   const page = await prisma.page.findUnique({ where: { id: pageId }, include: { brand: true } });
@@ -23,7 +27,18 @@ export async function runOptimizerAction(pageId: string, days: number): Promise<
   const user = await getUserForBrand(page.brandId);
   if (!user) return { error: "Tidak diizinkan." };
   if (running.has(pageId)) return { error: "Analisa untuk halaman ini masih berjalan." };
-  if (!rateLimit(`ai-page:${pageId}`, 10, 24 * 60 * 60_000).ok) return { error: "Batas 10 analisa per halaman per hari tercapai." };
+  // Daily budgets counted from stored runs (they survive restarts). The model quota
+  // is shared with other apps, so there is a brand cap and an overall cap as well.
+  const since = new Date(Date.now() - 24 * 60 * 60_000);
+  const [perPage, perBrand, overall] = await Promise.all([
+    prisma.aiReview.count({ where: { pageId, createdAt: { gte: since } } }),
+    prisma.aiReview.count({ where: { brandId: page.brandId, createdAt: { gte: since } } }),
+    prisma.aiReview.count({ where: { createdAt: { gte: since } } }),
+  ]);
+  if (perPage >= AI_PER_PAGE_DAY) return { error: `Batas ${AI_PER_PAGE_DAY} analisa per halaman per hari tercapai.` };
+  if (perBrand >= AI_PER_BRAND_DAY) return { error: `Batas ${AI_PER_BRAND_DAY} analisa per brand per hari tercapai.` };
+  if (overall >= AI_OVERALL_DAY) return { error: "Kuota AI hari ini sudah habis. Coba lagi besok." };
+  if (!rateLimit(`ai-brand-burst:${page.brandId}`, 3, 60_000).ok) return { error: "Terlalu banyak analisa sekaligus. Tunggu sebentar." };
 
   const span = [7, 14, 30].includes(days) ? days : 14;
   const f = readAnalyticsFilters({ from: wibDate(span - 1), to: wibDate(0) });
@@ -93,6 +108,7 @@ export async function applySuggestionsAction(reviewId: string, suggestionIds: st
     if (typeof obj.type === "string" && obj.props && typeof obj.props === "object") (obj.props as Record<string, unknown>).id = `${obj.type}-${crypto.randomUUID()}`;
     return obj;
   };
+  if (!(await brandHasRoomForPage(page.brandId))) return { error: "Brand ini sudah mencapai batas jumlah halaman. Pindahkan halaman lama ke Sampah dulu." };
   const slug = await freeSlug(page.brandId, page.slug, "ai");
   if (!slug) return { error: "Tidak bisa membuat link untuk varian. Hapus beberapa varian lama dulu." };
   const copy = await prisma.page.create({

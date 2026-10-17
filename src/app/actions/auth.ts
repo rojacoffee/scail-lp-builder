@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { createSession, destroySession, getSessionToken, hashToken, isHttps } from "@/lib/session";
 import { getCurrentUser } from "@/lib/auth";
-import { loginRateLimit, loginSucceeded } from "@/lib/rate-limit";
+import { loginRateLimit, loginSucceeded, rateLimit } from "@/lib/rate-limit";
 import { isTrustedDevice, markTrustedDevice } from "@/lib/trusted-device";
 import { clientIp } from "@/lib/request-ip";
 import { writeAuditLog } from "@/lib/audit";
@@ -85,6 +85,8 @@ export async function changePasswordAction(_prev: FormState, formData: FormData)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Data tidak valid." };
 
   const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+  // A stolen session must not become a way to guess the account password.
+  if (!rateLimit(`pw-change:${user.id}`, 5, 15 * 60_000).ok) return { error: "Terlalu banyak percobaan. Coba lagi dalam 15 menit." };
   if (!(await verifyPassword(parsed.data.current, row.passwordHash))) return { error: "Password lama salah." };
   if (parsed.data.current === parsed.data.password) return { error: "Password baru harus berbeda dari yang lama." };
 
