@@ -10,7 +10,10 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function createPrismaClient() {
-  const adapter = new PrismaPg({ connectionString });
+  // Date parameters in raw SQL reach Postgres as UTC wall-clock text without an
+  // offset; a session in another zone (the server's is Asia/Jakarta) would read
+  // them as local time and shift every timestamptz by the offset.
+  const adapter = new PrismaPg({ connectionString, options: "-c TimeZone=UTC" });
   return new PrismaClient({
     adapter,
     log:
