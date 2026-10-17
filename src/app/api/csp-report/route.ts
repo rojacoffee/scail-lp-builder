@@ -2,11 +2,17 @@ import { prisma } from "@/lib/prisma";
 import { readBodyLimited } from "@/lib/body";
 import { rateLimit } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request-ip";
+import { resolveHost } from "@/lib/hosts";
 
 // Receives CSP violation reports from the dashboard (report-uri, legacy format).
 // Unauthenticated by nature, so: small bodies, rate limits, deduplicated rows,
-// and a hard row cap so the table cannot be flooded.
+// a hard row cap, and rows expire, so forged reports cannot fill it for good.
+// The client IP comes from cf-connecting-ip, which only Cloudflare can set: the
+// app listens on localhost behind the tunnel (see request-ip.ts).
 const MAX_ROWS = 2000;
+const KEEP_DAYS = 14;
+const BLOCKED_KEYWORDS = new Set(["inline", "eval", "wasm-eval", "data", "blob", "self", "trusted-types-policy", "trusted-types-sink"]);
+let prunedAt = 0;
 const clip = (v: unknown, n = 300) => (typeof v === "string" ? v.slice(0, n) : "");
 
 let ready: Promise<unknown> | null = null;
@@ -28,12 +34,26 @@ function ensureTable() {
   return ready;
 }
 
-// Group pages like /app/editor/<id> under one path so ids do not multiply rows.
-function docPath(uri: string): string {
+// Dashboard pages only; /app/editor/<id> and the like collapse to one path.
+function docPath(uri: string): string | null {
   try {
-    return new URL(uri).pathname.replace(/\/c[a-z0-9]{20,}/g, "/:id").slice(0, 200);
+    const url = new URL(uri);
+    if (resolveHost(url.host).kind !== "app") return null;
+    return url.pathname.replace(/\/c[a-z0-9]{20,}/g, "/:id").slice(0, 200);
   } catch {
-    return "";
+    return null;
+  }
+}
+
+// A CSP keyword or a URL reduced to origin + path; anything else is not a real report.
+function blockedValue(raw: string): string | null {
+  if (BLOCKED_KEYWORDS.has(raw)) return raw;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:" && url.protocol !== "wss:") return null;
+    return `${url.origin}${url.pathname}`.slice(0, 300);
+  } catch {
+    return null;
   }
 }
 
@@ -53,12 +73,16 @@ export async function POST(req: Request) {
   if (!report || typeof report !== "object") return new Response(null, { status: 400 });
 
   const directive = clip(report["effective-directive"] || report["violated-directive"], 80);
-  const blocked = clip(report["blocked-uri"]);
+  const blocked = blockedValue(clip(report["blocked-uri"], 500));
   const path = docPath(clip(report["document-uri"], 500));
   const source = [clip(report["source-file"], 200), report["line-number"]].filter(Boolean).join(":");
-  if (!directive) return new Response(null, { status: 400 });
+  if (!directive || blocked === null || path === null) return new Response(null, { status: 400 });
 
   await ensureTable();
+  if (Date.now() - prunedAt > 60 * 60_000) {
+    prunedAt = Date.now();
+    await prisma.$executeRaw`DELETE FROM analytics.csp_reports WHERE last_seen < now() - make_interval(days => ${KEEP_DAYS})`;
+  }
   await prisma.$executeRaw`
     INSERT INTO analytics.csp_reports (directive, blocked, doc_path, source)
     SELECT ${directive}, ${blocked}, ${path}, ${source}
