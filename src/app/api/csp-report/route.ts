@@ -6,12 +6,18 @@ import { resolveHost } from "@/lib/hosts";
 
 // Receives CSP violation reports from the dashboard (report-uri, legacy format).
 // Unauthenticated by nature, so: small bodies, rate limits, deduplicated rows,
-// a hard row cap, and rows expire, so forged reports cannot fill it for good.
+// a hard row cap, and rows expire by age (first_seen, which repeat hits do not
+// refresh), so forged reports cannot hold the table full for good.
 // The client IP comes from cf-connecting-ip, which only Cloudflare can set: the
 // app listens on localhost behind the tunnel (see request-ip.ts).
 const MAX_ROWS = 2000;
 const KEEP_DAYS = 14;
 const BLOCKED_KEYWORDS = new Set(["inline", "eval", "wasm-eval", "data", "blob", "self", "trusted-types-policy", "trusted-types-sink"]);
+const DIRECTIVES = new Set([
+  "default-src", "script-src", "script-src-elem", "script-src-attr", "style-src", "style-src-elem", "style-src-attr",
+  "img-src", "font-src", "connect-src", "media-src", "frame-src", "worker-src", "child-src", "manifest-src",
+  "object-src", "base-uri", "form-action", "frame-ancestors",
+]);
 let prunedAt = 0;
 const clip = (v: unknown, n = 300) => (typeof v === "string" ? v.slice(0, n) : "");
 
@@ -72,16 +78,19 @@ export async function POST(req: Request) {
   }
   if (!report || typeof report !== "object") return new Response(null, { status: 400 });
 
-  const directive = clip(report["effective-directive"] || report["violated-directive"], 80);
+  // Older browsers send the whole violated policy text; its first word is the directive.
+  const directive = clip(report["effective-directive"] || report["violated-directive"], 80).split(" ")[0];
   const blocked = blockedValue(clip(report["blocked-uri"], 500));
   const path = docPath(clip(report["document-uri"], 500));
-  const source = [clip(report["source-file"], 200), report["line-number"]].filter(Boolean).join(":");
-  if (!directive || blocked === null || path === null) return new Response(null, { status: 400 });
+  const sourceFile = report["source-file"] ? blockedValue(clip(report["source-file"], 500)) : "";
+  const line = Number(report["line-number"]);
+  const source = sourceFile && Number.isInteger(line) && line > 0 && line < 1e6 ? `${sourceFile}:${line}` : sourceFile ?? "";
+  if (!DIRECTIVES.has(directive) || blocked === null || path === null) return new Response(null, { status: 400 });
 
   await ensureTable();
   if (Date.now() - prunedAt > 60 * 60_000) {
     prunedAt = Date.now();
-    await prisma.$executeRaw`DELETE FROM analytics.csp_reports WHERE last_seen < now() - make_interval(days => ${KEEP_DAYS})`;
+    await prisma.$executeRaw`DELETE FROM analytics.csp_reports WHERE first_seen < now() - make_interval(days => ${KEEP_DAYS})`;
   }
   await prisma.$executeRaw`
     INSERT INTO analytics.csp_reports (directive, blocked, doc_path, source)
