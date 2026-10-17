@@ -89,6 +89,17 @@ export async function ensureAnalytics(now = new Date()): Promise<void> {
     INSERT INTO analytics.page_visitors (page_id, visitor_id, first_seen)
     SELECT page_id, visitor_id, min(ts) FROM analytics.events WHERE type = 'pv' GROUP BY 1, 2
     ON CONFLICT DO NOTHING`);
+  // All-time page views per page, also never pruned. Backfilled from raw events only
+  // when the table is first created, so restarts cannot count anything twice.
+  const [{ exists }] = await prisma.$queryRawUnsafe<{ exists: boolean }[]>(
+    `SELECT to_regclass('analytics.page_views') IS NOT NULL AS exists`,
+  );
+  if (!exists) {
+    await prisma.$transaction([
+      prisma.$executeRawUnsafe(`CREATE TABLE analytics.page_views (page_id text PRIMARY KEY, views bigint NOT NULL DEFAULT 0)`),
+      prisma.$executeRawUnsafe(`INSERT INTO analytics.page_views (page_id, views) SELECT page_id, count(*) FROM analytics.events WHERE type = 'pv' GROUP BY 1`),
+    ]);
+  }
   for (let i = -1; i <= 2; i++) {
     const from = monthStart(now, i);
     const to = monthStart(now, i + 1);
@@ -111,6 +122,14 @@ export async function ensureAnalytics(now = new Date()): Promise<void> {
       await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS analytics.${name}`);
     }
   }
+}
+
+/** Lifetime page views per page (survives event retention). */
+export async function lifetimePageViews(pageIds: string[]): Promise<Map<string, number>> {
+  if (pageIds.length === 0) return new Map();
+  const rows = await prisma.$queryRaw<{ page_id: string; views: bigint }[]>`
+    SELECT page_id, views FROM analytics.page_views WHERE page_id = ANY(${pageIds}::text[])`;
+  return new Map(rows.map((r) => [r.page_id, Number(r.views)]));
 }
 
 /** Lifetime unique visitors per page (survives event retention). */
@@ -144,5 +163,11 @@ export async function insertEvents(rows: EventRow[], db: Db = prisma): Promise<v
       INSERT INTO analytics.page_visitors (page_id, visitor_id, first_seen)
       SELECT * FROM unnest(${pv.map((r) => r.pageId)}::text[], ${pv.map((r) => r.visitorId)}::text[], ${pv.map((r) => r.ts)}::timestamptz[])
       ON CONFLICT DO NOTHING`;
+    const perPage = new Map<string, number>();
+    for (const r of pv) perPage.set(r.pageId, (perPage.get(r.pageId) ?? 0) + 1);
+    await db.$executeRaw`
+      INSERT INTO analytics.page_views (page_id, views)
+      SELECT * FROM unnest(${[...perPage.keys()]}::text[], ${[...perPage.values()]}::bigint[])
+      ON CONFLICT (page_id) DO UPDATE SET views = analytics.page_views.views + EXCLUDED.views`;
   }
 }

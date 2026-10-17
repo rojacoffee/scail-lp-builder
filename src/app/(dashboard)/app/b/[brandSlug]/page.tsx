@@ -7,7 +7,7 @@ import { PageBody } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageRowMenu } from "@/components/brand/page-row-menu";
-import { lifetimeVisitors } from "@/lib/analytics/store";
+import { lifetimePageViews, lifetimeVisitors } from "@/lib/analytics/store";
 
 const STATUS: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
   DRAFT: { label: "Draft", variant: "outline" },
@@ -24,8 +24,9 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
     orderBy: { createdAt: "desc" },
     include: { publishedVersion: { select: { version: true, publishedAt: true, data: true } } },
   });
-  const [visitors, trashCount] = await Promise.all([
+  const [visitors, views, trashCount] = await Promise.all([
     lifetimeVisitors(pages.map((p) => p.id)),
+    lifetimePageViews(pages.map((p) => p.id)),
     prisma.page.count({ where: { brandId: brand.id, status: "ARCHIVED" } }),
   ]);
 
@@ -66,7 +67,10 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
             const status = STATUS[p.status] ?? STATUS.DRAFT;
             // Content comparison, not timestamps: publishing itself touches updatedAt.
             const pending = !!p.publishedVersion && JSON.stringify(p.draftData) !== JSON.stringify(p.publishedVersion.data);
-            const total = visitors.get(p.id) ?? 0;
+            const stats = [
+              { value: visitors.get(p.id) ?? 0, label: "pengunjung", hint: "Total pengunjung unik sejak halaman pertama kali dikunjungi" },
+              { value: views.get(p.id) ?? 0, label: "page view", hint: "Total halaman dibuka, termasuk kunjungan ulang" },
+            ];
             return (
               <div key={p.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
@@ -93,11 +97,14 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
                 </div>
                 <Link
                   href={`/app/b/${brand.slug}/pages/${p.id}/analytics`}
-                  className="shrink-0 rounded-lg px-3 py-1 text-right hover:bg-muted sm:w-36"
-                  title="Total pengunjung unik sejak halaman pertama kali dikunjungi"
+                  className="flex shrink-0 gap-1 rounded-lg px-1 py-1 hover:bg-muted sm:justify-end"
                 >
-                  <div className="text-lg font-semibold text-ink tabular-nums">{total.toLocaleString("id-ID")}</div>
-                  <div className="text-xs text-muted-foreground">total pengunjung</div>
+                  {stats.map((st) => (
+                    <div key={st.label} className="min-w-24 px-2 sm:text-right" title={st.hint}>
+                      <div className="text-lg font-semibold text-ink tabular-nums">{st.value.toLocaleString("id-ID")}</div>
+                      <div className="whitespace-nowrap text-xs text-muted-foreground">total {st.label}</div>
+                    </div>
+                  ))}
                 </Link>
                 <div className="flex items-center gap-2">
                   <Button asChild size="sm">
