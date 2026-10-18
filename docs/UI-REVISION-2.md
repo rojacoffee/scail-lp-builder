@@ -1,5 +1,7 @@
 # Revisi UI kedua
 
+Catatan historis: galeri pada revisi ini diganti daftar tanpa preview sesuai koreksi pemilik. Lihat [revisi ketiga](UI-REVISION-3.md) untuk tampilan terbaru.
+
 Pemilik menilai versi pertama terlalu mirip tampilan lama. Revisi ini mengubah komposisi workspace dan mengembalikan Geist, font aplikasi sebelum perubahan UI. Baseline revisi: `395c111`; branch `ui/scail-refresh`. Production belum di-deploy.
 
 ## Perubahan yang terlihat

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ExternalLink, FilePenLine, Home, Plus, Trash2 } from "lucide-react";
+import { ExternalLink, Home, Plus, Trash2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireBrandBySlug } from "@/lib/auth";
 import { brandPageUrl } from "@/lib/hosts";
@@ -72,15 +72,10 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
               { value: views.get(p.id) ?? 0, label: "page view", hint: "Total halaman dibuka, termasuk kunjungan ulang" },
             ];
             return { id: p.id, title: p.title, slug: p.slug, status: p.status, content: (
-              <article className="page-card">
-                <Link href={`/app/editor/${p.id}`} className="page-preview" aria-label={`Edit ${p.title}`}>
-                  {p.publishedVersion ? <>
-                    <div className="page-preview-viewport" aria-hidden="true"><iframe src={`/preview/${p.publishedVersionId}`} title={`Preview versi tersimpan ${p.title}`} loading="lazy" tabIndex={-1} sandbox="" /></div>
-                    <span className="page-preview-caption">{p.status === "PUBLISHED" ? "Versi live" : "Versi terakhir"} · v{p.publishedVersion.version}</span>
-                  </> : <div className="page-draft-preview"><FilePenLine size={28} strokeWidth={1.4} aria-hidden="true" /><span>Masih dalam proses</span><small>Draft belum dipublish</small></div>}
-                  <span className="page-preview-edit">Buka editor</span>
-                </Link>
-                <div className="page-card-content">
+              <article className="page-list-row" aria-label={p.title}>
+                <div className="page-list-content">
+                  <div className="page-list-heading">
+                  <h2 className="page-list-title"><Link href={`/app/editor/${p.id}`} className="hover:underline">{p.title}</Link></h2>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={status.variant}>{status.label}</Badge>
                     {isHome ? (
@@ -88,8 +83,8 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
                     ) : null}
                     {pending ? <Badge variant="outline" className="h-auto max-w-full border-warning whitespace-normal text-ink">Perubahan belum live</Badge> : null}
                   </div>
-                  <h2 className="page-card-title"><Link href={`/app/editor/${p.id}`} className="hover:underline">{p.title}</Link></h2>
-                  <div className="page-card-url">
+                  </div>
+                  <div className="page-list-url">
                     {p.status === "PUBLISHED" ? (
                       <a href={url} target="_blank" rel="noopener" className="inline-flex min-w-0 items-center gap-1 break-all hover:text-foreground">
                         {url.replace(/^https?:\/\//, "")} <ExternalLink className="size-3" />
@@ -98,12 +93,13 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
                       <span className="break-all">{url.replace(/^https?:\/\//, "")}</span>
                     )}
                   </div>
-                  <p className="page-card-date" title={`Dibuat ${p.createdAt.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium" })}`}>Diubah {p.updatedAt.toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" })}</p>
+                  <p className="page-list-date" title={`Dibuat ${p.createdAt.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium" })}`}>Diubah {p.updatedAt.toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" })}</p>
                 </div>
-                <div className="page-card-footer">
+                <div className="page-list-details">
                 <Link
                   href={`/app/b/${brand.slug}/pages/${p.id}/analytics`}
                   className="page-stats rounded-lg hover:bg-muted"
+                  aria-label={`Analytics ${p.title}`}
                 >
                   {stats.map((st) => (
                     <div key={st.label} title={st.hint}>
@@ -114,7 +110,7 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
                 </Link>
                 <div className="flex items-center gap-2">
                   <Button asChild size="sm" variant="outline">
-                    <Link href={`/app/editor/${p.id}`}>Edit</Link>
+                    <Link href={`/app/editor/${p.id}`} aria-label={`Edit ${p.title}`}>Edit</Link>
                   </Button>
                   <PageRowMenu
                     page={{ id: p.id, title: p.title, slug: p.slug, noindex: p.noindex, status: p.status, hasVersion: !!p.publishedVersion }}

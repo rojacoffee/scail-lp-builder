@@ -1,0 +1,11 @@
+{
+  "temporaryDirectoryRemoved": true,
+  "environmentRemoved": true,
+  "dependencySymlinkRemoved": true,
+  "databaseDropped": true,
+  "qaAppPortClosed": true,
+  "qaDatabasePortClosed": true,
+  "productionPortStillListening": true,
+  "productionStatus": "M tsconfig.tsbuildinfo",
+  "deployed": false
+}

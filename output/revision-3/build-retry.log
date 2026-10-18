@@ -1,0 +1,64 @@
+
+> scail-lp-builder@0.1.0 build
+> next build --webpack
+
+▲ Next.js 16.3.8 (webpack)
+- Environments: .env
+✓ Running next.config.ts took 52ms
+- Experiments (use with caution):
+  · proxyClientMaxBodySize: "5mb"
+  · serverActions
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 23.3s
+  Running TypeScript ...
+  Finished TypeScript in 14.5s ...
+  Collecting page data using 5 workers ...
+  Generating static pages using 5 workers (0/10) ...
+  Generating static pages using 5 workers (2/10)
+  Generating static pages using 5 workers (4/10)
+  Generating static pages using 5 workers (7/10)
+✓ Generating static pages using 5 workers (10/10) in 2.1s
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /api/brands/[brandId]/assets
+├ ƒ /api/brands/[brandId]/leads/export
+├ ƒ /api/csp-report
+├ ƒ /api/pages/[pageId]/analytics/export
+├ ƒ /api/pages/[pageId]/draft
+├ ƒ /api/pages/[pageId]/publish
+├ ƒ /app
+├ ƒ /app/admin/brands
+├ ƒ /app/admin/brands/[brandId]
+├ ƒ /app/admin/operators
+├ ƒ /app/akun/password
+├ ƒ /app/b/[brandSlug]
+├ ƒ /app/b/[brandSlug]/analytics
+├ ƒ /app/b/[brandSlug]/domains
+├ ƒ /app/b/[brandSlug]/experiments
+├ ƒ /app/b/[brandSlug]/experiments/[experimentId]
+├ ƒ /app/b/[brandSlug]/leads
+├ ƒ /app/b/[brandSlug]/leads/[leadId]
+├ ƒ /app/b/[brandSlug]/new
+├ ƒ /app/b/[brandSlug]/pages/[pageId]
+├ ƒ /app/b/[brandSlug]/pages/[pageId]/analytics
+├ ƒ /app/b/[brandSlug]/pages/[pageId]/heatmap
+├ ƒ /app/b/[brandSlug]/pages/[pageId]/optimizer
+├ ƒ /app/b/[brandSlug]/settings
+├ ƒ /app/b/[brandSlug]/tracking
+├ ƒ /app/b/[brandSlug]/trash
+├ ƒ /app/editor/[pageId]
+├ ƒ /login
+├ ƒ /lpb-media/[...key]
+├ ƒ /notify/confirm
+├ ƒ /preview/[versionId]
+└ ƒ /site-render/[brand]/[[...path]]
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand

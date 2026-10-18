@@ -9,9 +9,9 @@ Revision after owner review: the first pass felt too similar to the old interfac
 - Palette: cool neutral paper in light mode, slate surfaces in dark mode. Blue marks primary actions and current navigation, following the logo.
 - Type: original Geist, explicitly preferred by the owner, self-hosted by Next. Existing mono font remains for code.
 - Layout: top navigation replaces the permanent global sidebar. Brand switching moves into a labelled workspace dialog. A separate compact brand dock carries local navigation. The workspace gets the full width.
-- Page collection: real published-version previews help operators recognize pages visually. Drafts have an honest unpublished state. Local search, status filtering and gallery/list controls change presentation only. Preview uses the existing authenticated, script-free route; no new renderer or API.
-- Spacing: large page titles and generous work area contrast with compact navigation. Gallery cards group each page's preview, status and actions; analytics and lead tables retain their data-focused composition.
-- Elevation: the navigation dock and page previews float lightly above a neutral canvas. Data-heavy panels stay flat. No gradients or decorative illustrations.
+- Page collection: owner approved the new shell but found previews wasteful. Use one compact list panel with row separators, title/status together, URL/date underneath, aligned lifetime metrics and edit/menu actions. Search and status filtering remain. No preview, thumbnail, gallery toggle, or replacement decoration.
+- Spacing: large page titles contrast with compact navigation and list rows. On phones, metrics/actions move below page identity; analytics and lead tables retain their data-focused composition.
+- Elevation: the navigation dock and collection panel float lightly above a neutral canvas. Individual rows stay flat. No gradients or decorative illustrations.
 - Icons: retain existing Lucide icons for continuity and function; no decorative icons or new icon dependency.
 - Motion: brief state feedback only, with reduced-motion support.
 - Branding: existing scail/public/brand/scail-logo.png and scail-motion/public/brand/scail-logo-white.png. No generated logo.

@@ -1,0 +1,295 @@
+{
+  "matrix": [
+    {
+      "theme": "light",
+      "width": 320,
+      "scroll": 320,
+      "font": "Geist, \"Geist Fallback\"",
+      "rows": [
+        {
+          "height": 162.5,
+          "overflow": false
+        },
+        {
+          "height": 162.5,
+          "overflow": false
+        },
+        {
+          "height": 162.5,
+          "overflow": false
+        },
+        {
+          "height": 220.5,
+          "overflow": false
+        }
+      ],
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "scroll": 390,
+      "font": "Geist, \"Geist Fallback\"",
+      "rows": [
+        {
+          "height": 162.5,
+          "overflow": false
+        },
+        {
+          "height": 162.5,
+          "overflow": false
+        },
+        {
+          "height": 162.5,
+          "overflow": false
+        },
+        {
+          "height": 192.5,
+          "overflow": false
+        }
+      ],
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "width": 768,
+      "scroll": 768,
+      "font": "Geist, \"Geist Fallback\"",
+      "rows": [
+        {
+          "height": 166.5,
+          "overflow": false
+        },
+        {
+          "height": 166.5,
+          "overflow": false
+        },
+        {
+          "height": 166.5,
+          "overflow": false
+        },
+        {
+          "height": 166.5,
+          "overflow": false
+        }
+      ],
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "width": 1024,
+      "scroll": 1024,
+      "font": "Geist, \"Geist Fallback\"",
+      "rows": [
+        {
+          "height": 114.5,
+          "overflow": false
+        },
+        {
+          "height": 114.5,
+          "overflow": false
+        },
+        {
+          "height": 114.5,
+          "overflow": false
+        },
+        {
+          "height": 114.5,
+          "overflow": false
+        }
+      ],
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "scroll": 1440,
+      "font": "Geist, \"Geist Fallback\"",
+      "rows": [
+        {
+          "height": 114.5,
+          "overflow": false
+        },
+        {
+          "height": 114.5,
+          "overflow": false
+        },
+        {
+          "height": 114.5,
+          "overflow": false
+        },
+        {
+          "height": 114.5,
+          "overflow": false
+        }
+      ],
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "width": 320,
+      "scroll": 320,
+      "font": "Geist, \"Geist Fallback\"",
+      "rows": [
+        {
+          "height": 162.5,
+          "overflow": false
+        },
+        {
+          "height": 162.5,
+          "overflow": false
+        },
+        {
+          "height": 162.5,
+          "overflow": false
+        },
+        {
+          "height": 220.5,
+          "overflow": false
+        }
+      ],
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "scroll": 390,
+      "font": "Geist, \"Geist Fallback\"",
+      "rows": [
+        {
+          "height": 162.5,
+          "overflow": false
+        },
+        {
+          "height": 162.5,
+          "overflow": false
+        },
+        {
+          "height": 162.5,
+          "overflow": false
+        },
+        {
+          "height": 192.5,
+          "overflow": false
+        }
+      ],
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "width": 768,
+      "scroll": 768,
+      "font": "Geist, \"Geist Fallback\"",
+      "rows": [
+        {
+          "height": 166.5,
+          "overflow": false
+        },
+        {
+          "height": 166.5,
+          "overflow": false
+        },
+        {
+          "height": 166.5,
+          "overflow": false
+        },
+        {
+          "height": 166.5,
+          "overflow": false
+        }
+      ],
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "width": 1024,
+      "scroll": 1024,
+      "font": "Geist, \"Geist Fallback\"",
+      "rows": [
+        {
+          "height": 114.5,
+          "overflow": false
+        },
+        {
+          "height": 114.5,
+          "overflow": false
+        },
+        {
+          "height": 114.5,
+          "overflow": false
+        },
+        {
+          "height": 114.5,
+          "overflow": false
+        }
+      ],
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "scroll": 1440,
+      "font": "Geist, \"Geist Fallback\"",
+      "rows": [
+        {
+          "height": 114.5,
+          "overflow": false
+        },
+        {
+          "height": 114.5,
+          "overflow": false
+        },
+        {
+          "height": 114.5,
+          "overflow": false
+        },
+        {
+          "height": 114.5,
+          "overflow": false
+        }
+      ],
+      "pass": true
+    },
+    {
+      "case": "long-title",
+      "width": 320,
+      "pass": true
+    },
+    {
+      "case": "long-title",
+      "width": 390,
+      "pass": true
+    },
+    {
+      "case": "long-title",
+      "width": 768,
+      "pass": true
+    },
+    {
+      "case": "long-title",
+      "width": 1024,
+      "pass": true
+    },
+    {
+      "case": "long-title",
+      "width": 1440,
+      "pass": true
+    }
+  ],
+  "flows": [
+    "search-name-case-insensitive",
+    "search-slug",
+    "combined-filter-empty-reset",
+    "all-statuses",
+    "home-and-pending-badges",
+    "settings-dialog",
+    "analytics-link",
+    "editor-link",
+    "empty-brand",
+    "settings-save-long-title",
+    "keyboard-tab-order"
+  ],
+  "previewRequests": [],
+  "pageErrors": [],
+  "pass": true
+}
