@@ -4,13 +4,14 @@ Brief approved by owner: UI aplikasi saja; LP pengunjung tetap. Minimal, rapi, p
 
 ## Design read
 
-Workspace for Scail operators and brand teams managing landing pages. Minimal neutral surfaces with the existing blue logo as the identity anchor. ENERGY 2 / RHYTHM 2 / MOTION 1.
+Revision after owner review: the first pass felt too similar to the old interface. Change the composition, not only spacing. Restore the original Geist font. Workspace for Scail operators and brand teams managing landing pages. ENERGY 3 / RHYTHM 3 / MOTION 1.
 
 - Palette: cool neutral paper in light mode, slate surfaces in dark mode. Blue marks primary actions and current navigation, following the logo.
-- Type: Plus Jakarta Sans, self-hosted by Next, for readable Indonesian labels and a rounder voice alongside the logo. Existing mono font remains for code.
-- Layout: floating sidebar separates cross-brand navigation from work inside a brand. Brand tabs stay above content; mobile moves global navigation to a labelled modal menu.
-- Spacing: compact navigation, more space around page actions and content groups. Data rows stay together for scanning.
-- Elevation: small shadow on navigation, stronger shadow on login and overlays. Tables and analytics stay flat.
+- Type: original Geist, explicitly preferred by the owner, self-hosted by Next. Existing mono font remains for code.
+- Layout: top navigation replaces the permanent global sidebar. Brand switching moves into a labelled workspace dialog. A separate compact brand dock carries local navigation. The workspace gets the full width.
+- Page collection: real published-version previews help operators recognize pages visually. Drafts have an honest unpublished state. Local search, status filtering and gallery/list controls change presentation only. Preview uses the existing authenticated, script-free route; no new renderer or API.
+- Spacing: large page titles and generous work area contrast with compact navigation. Gallery cards group each page's preview, status and actions; analytics and lead tables retain their data-focused composition.
+- Elevation: the navigation dock and page previews float lightly above a neutral canvas. Data-heavy panels stay flat. No gradients or decorative illustrations.
 - Icons: retain existing Lucide icons for continuity and function; no decorative icons or new icon dependency.
 - Motion: brief state feedback only, with reduced-motion support.
 - Branding: existing scail/public/brand/scail-logo.png and scail-motion/public/brand/scail-logo-white.png. No generated logo.

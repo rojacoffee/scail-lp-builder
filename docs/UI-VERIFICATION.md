@@ -2,6 +2,8 @@
 
 Tanggal: 18 Oktober 2026. Baseline: `2161a51`. Branch review: `ui/scail-refresh`.
 
+Laporan ini merekam versi pertama, commit `395c111`. Pemilik meminta perubahan komposisi yang lebih besar dan pengembalian font Geist setelah meninjau versi tersebut. Lihat [verifikasi revisi kedua](UI-REVISION-2.md) untuk hasil terbaru.
+
 ## Cakupan
 
 UI aplikasi: login, navigasi workspace, halaman brand, analytics, lead, pengaturan, administrasi, serta panel editor dan library gambar. Logo memakai dua aset Scail asli dari VPS. Tema terang, gelap, dan sistem; pilihan tersimpan di browser. Arahan dan alasan desain ada di [DESIGN.md](../DESIGN.md).

@@ -1,0 +1,14 @@
+{
+  "flows": [
+    "Search by page name; combined filters; empty result; clear; live filter",
+    "Gallery/list switch at all five widths in both themes",
+    "Workspace focus trap/Escape; account trigger; light persistence; system theme; admin navigation",
+    "Active brand tab visible on mobile",
+    "Card menu settings dialog and preview-to-editor link",
+    "ui-brand sees only assigned brand; foreign preview 404",
+    "ui-other sees only assigned brand; foreign preview 404",
+    "Gallery preview generated no tracker/pixel requests"
+  ],
+  "errors": [],
+  "trackingRequests": 0
+}

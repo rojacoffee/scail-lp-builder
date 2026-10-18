@@ -24,11 +24,11 @@ export default async function BrandAnalyticsPage({ params, searchParams }: PageP
   return (
     <PageBody>
       <div>
-        <h1 className="text-lg font-semibold text-ink">Analytics</h1>
+        <h1 className="page-title">Analytics</h1>
         <p className="text-sm text-muted-foreground">Data dari tracker Scail di semua halaman {brand.name}. Bot dan crawler tidak dihitung.</p>
       </div>
       <RangeFilter base={base} from={f.from} to={f.to} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="analytics-summary">
         <StatTile label="Pengunjung" value={num(total.visitors)} hint="Dijumlah per halaman" />
         <StatTile label="Page view" value={num(total.pageviews)} />
         <StatTile label="Pengunjung klik CTA" value={num(total.cta)} hint={`CTR ${pct(total.cta, total.visitors)}`} />

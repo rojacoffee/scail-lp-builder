@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, FileText } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { isScailStaff, listAccessibleBrands, requireActiveUser } from "@/lib/auth";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -39,7 +39,7 @@ export default async function AppHome() {
             Belum ada brand yang bisa kamu akses.
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="brand-home-grid">
             {brands.map((b) => (
               <Link key={b.id} href={`/app/b/${b.slug}`} className="brand-card group">
                 <div className="flex items-start justify-between gap-3">
@@ -47,18 +47,16 @@ export default async function AppHome() {
                     <div className="brand-header-avatar shrink-0">{b.name.slice(0, 1)}</div>
                     <div className="min-w-0">
                       <div className="truncate font-semibold text-ink">{b.name}</div>
-                      <div className="text-xs text-muted-foreground">{b.slug}.scail.id</div>
+                      <div className="break-all text-xs text-muted-foreground">{b.slug}.scail.id</div>
                     </div>
                   </div>
-                  <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                  {!b.active ? <span className="text-xs text-destructive">Nonaktif</span> : null}
                 </div>
-                <div className="flex flex-wrap items-center gap-4 border-t pt-4 text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1">
-                    <FileText className="size-3.5" /> {countFor(b.id)} halaman
-                  </span>
-                  <span>{countFor(b.id, "PUBLISHED")} live</span>
-                  {!b.active ? <span className="text-destructive">Nonaktif</span> : null}
+                <div className="brand-card-metrics">
+                  <div><strong>{countFor(b.id)}</strong><span>Halaman</span></div>
+                  <div><strong>{countFor(b.id, "PUBLISHED")}</strong><span>Sudah live</span></div>
                 </div>
+                <div className="brand-card-open"><span>Buka workspace</span><ArrowRight size={18} /></div>
               </Link>
             ))}
           </div>

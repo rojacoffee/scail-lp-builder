@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { PanelsTopLeft, ChartNoAxesCombined, Split, ContactRound, Code2, Globe2, Settings2 } from "lucide-react";
 
 export function BrandTabs({ slug }: { slug: string }) {
   const pathname = usePathname();
@@ -18,13 +19,16 @@ export function BrandTabs({ slug }: { slug: string }) {
     { href: `${base}/settings`, label: "Pengaturan", match: (p: string) => p.startsWith(`${base}/settings`) },
   ];
   const navRef = useRef<HTMLElement>(null);
+  const icons = [PanelsTopLeft, ChartNoAxesCombined, Split, ContactRound, Code2, Globe2, Settings2];
   // On narrow screens the strip scrolls: bring the active tab into view.
   useEffect(() => {
     navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [pathname]);
   return (
     <nav ref={navRef} aria-label="Menu brand" className="brand-tabs">
-      {tabs.map((t) => (
+      {tabs.map((t, index) => {
+        const Icon = icons[index];
+        return (
         <Link
           key={t.href}
           href={t.href}
@@ -34,9 +38,9 @@ export function BrandTabs({ slug }: { slug: string }) {
             t.match(pathname) ? "brand-tab-active" : "text-muted-foreground hover:text-foreground",
           )}
         >
-          {t.label}
+          <Icon size={16} aria-hidden="true" />{t.label}
         </Link>
-      ))}
+      ); })}
     </nav>
   );
 }

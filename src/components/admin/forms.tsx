@@ -33,7 +33,7 @@ export function CreateBrandForm({ loginUrl, rootDomain }: { loginUrl: string; ro
   const [slug, setSlug] = useState("");
   return (
     <form action={action} className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="name">Nama brand</Label>
           <Input
@@ -78,7 +78,7 @@ export function UpdateBrandForm({ brand }: { brand: { id: string; name: string; 
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="brandId" value={brand.id} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="name">Nama brand</Label>
           <Input id="name" name="name" defaultValue={brand.name} required />

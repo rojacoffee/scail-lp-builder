@@ -1,0 +1,364 @@
+{
+  "checks": [
+    {
+      "route": "/app/admin/brands",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "retestedAfterFix": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 320,
+      "theme": "light",
+      "view": "gallery",
+      "status": 200,
+      "scroll": 320,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 320,
+      "theme": "light",
+      "view": "list",
+      "status": 200,
+      "scroll": 320,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "retestedAfterFix": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 320,
+      "theme": "dark",
+      "view": "gallery",
+      "status": 200,
+      "scroll": 320,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 320,
+      "theme": "dark",
+      "view": "list",
+      "status": 200,
+      "scroll": 320,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "retestedAfterFix": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 390,
+      "theme": "light",
+      "view": "gallery",
+      "status": 200,
+      "scroll": 390,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 390,
+      "theme": "light",
+      "view": "list",
+      "status": 200,
+      "scroll": 390,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "retestedAfterFix": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 390,
+      "theme": "dark",
+      "view": "gallery",
+      "status": 200,
+      "scroll": 390,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 390,
+      "theme": "dark",
+      "view": "list",
+      "status": 200,
+      "scroll": 390,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "retestedAfterFix": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 768,
+      "theme": "light",
+      "view": "gallery",
+      "status": 200,
+      "scroll": 768,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 768,
+      "theme": "light",
+      "view": "list",
+      "status": 200,
+      "scroll": 768,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "retestedAfterFix": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 768,
+      "theme": "dark",
+      "view": "gallery",
+      "status": 200,
+      "scroll": 768,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 768,
+      "theme": "dark",
+      "view": "list",
+      "status": 200,
+      "scroll": 768,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "retestedAfterFix": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 1024,
+      "theme": "light",
+      "view": "gallery",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 1024,
+      "theme": "light",
+      "view": "list",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "retestedAfterFix": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 1024,
+      "theme": "dark",
+      "view": "gallery",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 1024,
+      "theme": "dark",
+      "view": "list",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "retestedAfterFix": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 1440,
+      "theme": "light",
+      "view": "gallery",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 1440,
+      "theme": "light",
+      "view": "list",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "retestedAfterFix": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 1440,
+      "theme": "dark",
+      "view": "gallery",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 1440,
+      "theme": "dark",
+      "view": "list",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true,
+      "font": "Geist, \"Geist Fallback\"",
+      "pendingBadge": true
+    },
+    {
+      "route": "/login",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "font": "Geist, \"Geist Fallback\"",
+      "dark": false
+    },
+    {
+      "route": "/login",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "font": "Geist, \"Geist Fallback\"",
+      "dark": true
+    },
+    {
+      "route": "/login",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "font": "Geist, \"Geist Fallback\"",
+      "dark": false
+    },
+    {
+      "route": "/login",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "font": "Geist, \"Geist Fallback\"",
+      "dark": true
+    }
+  ],
+  "failures": [],
+  "errors": [],
+  "longText": true,
+  "anonymousPreviewStatus": 401
+}

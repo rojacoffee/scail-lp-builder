@@ -7,11 +7,11 @@ export default async function BrandLayout({ children, params }: LayoutProps<"/ap
   return (
     <div>
       <div className="brand-header">
-        <div className="flex items-center gap-3">
+        <div className="brand-context">
           <div className="brand-header-avatar" aria-hidden="true">{brand.name.slice(0, 1)}</div>
           <div className="min-w-0">
-            <div className="truncate text-lg font-semibold tracking-tight text-ink">{brand.name}</div>
-            <div className="text-xs text-muted-foreground">{brand.slug}.scail.id</div>
+            <div className="truncate text-sm font-semibold tracking-tight text-ink">{brand.name}</div>
+            <div className="break-all text-xs text-muted-foreground">{brand.slug}.scail.id</div>
           </div>
         </div>
         <BrandTabs slug={brand.slug} />
