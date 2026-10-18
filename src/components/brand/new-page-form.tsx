@@ -79,7 +79,7 @@ export function NewPageWizard({
             <span
               className={cn(
                 "grid size-6 place-items-center rounded-full text-xs font-semibold",
-                step > i + 1 ? "bg-success text-white" : step === i + 1 ? "bg-ink text-white" : "bg-muted text-muted-foreground",
+                step > i + 1 ? "bg-success/15 text-success" : step === i + 1 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
               )}
               aria-current={step === i + 1 ? "step" : undefined}
             >

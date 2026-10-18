@@ -34,7 +34,7 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
     <PageBody>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-ink">Halaman</h1>
+          <h1 className="page-title">Halaman</h1>
           <p className="text-sm text-muted-foreground">Landing page milik {brand.name}.</p>
         </div>
         <div className="flex items-center gap-2">
@@ -60,7 +60,8 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
           </Button>
         </div>
       ) : (
-        <div className="divide-y overflow-hidden rounded-xl border bg-card">
+        <div className="page-list">
+          <div className="page-list-label"><span>Halaman & status publikasi</span><span>Performa sejak pertama dikunjungi</span></div>
           {pages.map((p) => {
             const isHome = brand.homePageId === p.id;
             const url = brandPageUrl(brand.slug, isHome ? null : p.slug);
@@ -72,7 +73,7 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
               { value: views.get(p.id) ?? 0, label: "page view", hint: "Total halaman dibuka, termasuk kunjungan ulang" },
             ];
             return (
-              <div key={p.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+              <div key={p.id} className="page-list-row">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link href={`/app/editor/${p.id}`} className="truncate font-medium text-ink hover:underline">{p.title}</Link>
@@ -84,11 +85,11 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     {p.status === "PUBLISHED" ? (
-                      <a href={url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 hover:text-foreground">
+                      <a href={url} target="_blank" rel="noopener" className="inline-flex min-w-0 items-center gap-1 break-all hover:text-foreground">
                         {url.replace(/^https?:\/\//, "")} <ExternalLink className="size-3" />
                       </a>
                     ) : (
-                      <span>{url.replace(/^https?:\/\//, "")}</span>
+                      <span className="break-all">{url.replace(/^https?:\/\//, "")}</span>
                     )}
                     <span>Dibuat {p.createdAt.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium" })}</span>
                     <span>Diubah {p.updatedAt.toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" })}</span>
@@ -97,17 +98,17 @@ export default async function BrandPagesPage({ params }: PageProps<"/app/b/[bran
                 </div>
                 <Link
                   href={`/app/b/${brand.slug}/pages/${p.id}/analytics`}
-                  className="flex shrink-0 gap-1 rounded-lg px-1 py-1 hover:bg-muted sm:justify-end"
+                  className="page-stats shrink-0 rounded-lg p-2 hover:bg-muted"
                 >
                   {stats.map((st) => (
-                    <div key={st.label} className="min-w-24 px-2 sm:text-right" title={st.hint}>
+                    <div key={st.label} title={st.hint}>
                       <div className="text-lg font-semibold text-ink tabular-nums">{st.value.toLocaleString("id-ID")}</div>
                       <div className="whitespace-nowrap text-xs text-muted-foreground">total {st.label}</div>
                     </div>
                   ))}
                 </Link>
                 <div className="flex items-center gap-2">
-                  <Button asChild size="sm">
+                  <Button asChild size="sm" variant="outline">
                     <Link href={`/app/editor/${p.id}`}>Edit</Link>
                   </Button>
                   <PageRowMenu

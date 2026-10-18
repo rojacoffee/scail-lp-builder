@@ -1,0 +1,1126 @@
+{
+  "results": [
+    {
+      "route": "/app",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/analytics",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/leads",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/leads/ui-lead-0",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/tracking",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/domains",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/settings",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/experiments",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/new",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/trash",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/admin/operators",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app/akun/password",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440,
+      "dark": false
+    },
+    {
+      "route": "/app",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/analytics",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/leads",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/leads/ui-lead-0",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/tracking",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/domains",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/settings",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/experiments",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/new",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/trash",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/admin/operators",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app/akun/password",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440,
+      "dark": true
+    },
+    {
+      "route": "/app",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/analytics",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/leads",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/leads/ui-lead-0",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/tracking",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/domains",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/settings",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/experiments",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/new",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/trash",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/admin/operators",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app/akun/password",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024,
+      "dark": false
+    },
+    {
+      "route": "/app",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/analytics",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/leads",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/leads/ui-lead-0",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/tracking",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/domains",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/settings",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/experiments",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/new",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/trash",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/admin/operators",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app/akun/password",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024,
+      "dark": true
+    },
+    {
+      "route": "/app",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/analytics",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/leads",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/leads/ui-lead-0",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/tracking",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/domains",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/settings",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/experiments",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/new",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/trash",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/admin/operators",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app/akun/password",
+      "width": 768,
+      "theme": "light",
+      "status": 200,
+      "scroll": 768,
+      "dark": false
+    },
+    {
+      "route": "/app",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/analytics",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/leads",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/leads/ui-lead-0",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/tracking",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/domains",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/settings",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/experiments",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/new",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/trash",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/admin/operators",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app/akun/password",
+      "width": 768,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 768,
+      "dark": true
+    },
+    {
+      "route": "/app",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/analytics",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/leads",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/leads/ui-lead-0",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/tracking",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/domains",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/settings",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/experiments",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/new",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/trash",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/admin/operators",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app/akun/password",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390,
+      "dark": false
+    },
+    {
+      "route": "/app",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/analytics",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/leads",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/leads/ui-lead-0",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/tracking",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/domains",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/settings",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/experiments",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/new",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/trash",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/admin/operators",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app/akun/password",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390,
+      "dark": true
+    },
+    {
+      "route": "/app",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/analytics",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/leads",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/leads/ui-lead-0",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/tracking",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/domains",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/settings",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/experiments",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/new",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/b/qa-studio/trash",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/admin/operators",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app/akun/password",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320,
+      "dark": false
+    },
+    {
+      "route": "/app",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/analytics",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/leads",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/leads/ui-lead-0",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/tracking",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/domains",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/settings",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/experiments",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/new",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/b/qa-studio/trash",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/admin/brands",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/admin/operators",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    },
+    {
+      "route": "/app/akun/password",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320,
+      "dark": true
+    }
+  ],
+  "failures": [],
+  "errors": []
+}

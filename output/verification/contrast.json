@@ -1,0 +1,170 @@
+[
+  {
+    "theme": "light",
+    "pair": "foreground/background",
+    "ratio": 13.39,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "foreground/card",
+    "ratio": 14.63,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "muted-foreground/background",
+    "ratio": 5.41,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "muted-foreground/card",
+    "ratio": 5.91,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "muted-foreground/muted",
+    "ratio": 5.17,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "primary-foreground/primary",
+    "ratio": 6.07,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "accent-foreground/accent",
+    "ratio": 6.55,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "destructive/card",
+    "ratio": 5.73,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "success/card",
+    "ratio": 5.83,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "warning/card",
+    "ratio": 5.32,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "chart-blue/card",
+    "ratio": 6.47,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "chart-orange/card",
+    "ratio": 5.45,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "input/card",
+    "ratio": 3.25,
+    "pass": true
+  },
+  {
+    "theme": "light",
+    "pair": "ring/background",
+    "ratio": 5.56,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "foreground/background",
+    "ratio": 15.83,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "foreground/card",
+    "ratio": 14.18,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "muted-foreground/background",
+    "ratio": 9.08,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "muted-foreground/card",
+    "ratio": 8.13,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "muted-foreground/muted",
+    "ratio": 6.83,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "primary-foreground/primary",
+    "ratio": 8.61,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "accent-foreground/accent",
+    "ratio": 7.66,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "destructive/card",
+    "ratio": 8.29,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "success/card",
+    "ratio": 9.68,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "warning/card",
+    "ratio": 9.9,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "chart-blue/card",
+    "ratio": 8.89,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "chart-orange/card",
+    "ratio": 8.84,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "input/card",
+    "ratio": 4.24,
+    "pass": true
+  },
+  {
+    "theme": "dark",
+    "pair": "ring/background",
+    "ratio": 9.92,
+    "pass": true
+  }
+]

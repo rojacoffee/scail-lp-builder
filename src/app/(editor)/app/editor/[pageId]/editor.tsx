@@ -1,7 +1,7 @@
 "use client";
 
 import { clearBackup, clearOtherUsersBackups, readBackup, writeBackup, type Backup } from "@/lib/client/draft-backup";
-import "@puckeditor/core/puck.css";
+import "@puckeditor/core/no-external.css";
 import { Puck, useGetPuck, type Data } from "@puckeditor/core";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { puckConfig, puckDictionary } from "@/blocks/config";
 import { EditorContext } from "@/blocks/fields";
 import { Button } from "@/components/ui/button";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type Issue = { blockId: string; blockType: string; label: string; problem: string };
@@ -208,7 +209,7 @@ export function Editor({
 
   return (
     <EditorContext.Provider value={{ brandId: brand.id, defaultWa: brand.defaultWa }}>
-      <div className="h-dvh">
+      <div className="editor-shell">
         {restorable ? (
           <div className="fixed inset-x-0 top-0 z-50 flex flex-wrap items-center justify-center gap-3 border-b bg-warning/20 px-4 py-2 text-sm text-ink" role="alert">
             Ada perubahan dari {new Date(restorable.at).toLocaleString("id-ID")} yang belum disimpan.
@@ -248,12 +249,12 @@ export function Editor({
           height="100dvh"
           overrides={{
             headerActions: () => (
-              <div className="flex items-center gap-2">
+              <div className="editor-actions">
                 <Link
                   href={`/app/b/${brand.slug}`}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="editor-back"
                 >
-                  <ArrowLeft className="size-3.5" /> {brand.name}
+                  <ArrowLeft className="size-3.5 shrink-0" /> <span>{brand.name}</span>
                 </Link>
                 <span className={`hidden items-center gap-1.5 text-xs sm:inline-flex ${status.cls}`}>
                   {status.icon} {status.text}
@@ -270,6 +271,7 @@ export function Editor({
                 ) : null}
                 <SaveDraftButton busy={publishing || saveState === "saving"} onSave={saveDraft} />
                 <PublishButton busy={publishing} onPublish={publish} />
+                <ThemeSwitch />
               </div>
             ),
           }}

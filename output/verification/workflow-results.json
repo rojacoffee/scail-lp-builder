@@ -1,0 +1,23 @@
+{
+  "checks": [
+    "Row menu -> settings -> save",
+    "Wizard -> blank page -> editor",
+    "Page menu -> trash -> restore",
+    "Lead selection -> bulk status",
+    "Lead CSV download",
+    "Analytics range preset",
+    "Chart table toggle",
+    "heatmap route",
+    "optimizer route",
+    "Logout -> login",
+    "ui-brand permissions preserved",
+    "ui-other permissions preserved",
+    "ui-forced permissions preserved"
+  ],
+  "evidence": [
+    "workflows.log",
+    "workflows-resume.log",
+    "permissions.log"
+  ],
+  "note": "Combined completed assertions across resumed runs; original test timing/status assumptions corrected."
+}

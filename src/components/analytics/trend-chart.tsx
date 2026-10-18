@@ -9,8 +9,8 @@ import { useMemo, useRef, useState } from "react";
 type Point = { day: string; visitors: number; ctaVisitors: number };
 
 const SERIES = [
-  { key: "visitors" as const, label: "Pengunjung", color: "#2a78d6" },
-  { key: "ctaVisitors" as const, label: "Pengunjung yang klik CTA", color: "#eb6834" },
+  { key: "visitors" as const, label: "Pengunjung", color: "var(--chart-blue)" },
+  { key: "ctaVisitors" as const, label: "Pengunjung yang klik CTA", color: "var(--chart-orange)" },
 ];
 
 const W = 720;

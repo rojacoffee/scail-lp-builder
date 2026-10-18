@@ -11,9 +11,10 @@ export function NavLink({ href, exact, icon, children }: { href: string; exact?:
   return (
     <Link
       href={href}
+      aria-current={active ? "page" : undefined}
       className={cn(
-        "flex shrink-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap transition-colors",
-        active ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        "shell-nav-link",
+        active ? "shell-nav-link-active" : "text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
       {icon}

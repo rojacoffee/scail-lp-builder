@@ -1,0 +1,26 @@
+
+> scail-lp-builder@0.1.0 lint
+> eslint
+
+
+/home/adam/scail-lp-ui/public/lpb/runtime.js
+   21:14  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+   41:16  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+   58:14  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+   61:14  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+   64:14  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+   95:14  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+  166:22  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+  169:22  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+  173:20  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+  208:16  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+  217:14  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+  261:16  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+  265:18  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+
+/home/adam/scail-lp-ui/tests/ai-apply.test.ts
+  25:60  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  28:41  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  29:38  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+✖ 16 problems (3 errors, 13 warnings)

@@ -41,18 +41,18 @@ export default async function AppHome() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {brands.map((b) => (
-              <Link key={b.id} href={`/app/b/${b.slug}`} className="group rounded-xl border bg-card p-5 transition-shadow hover:shadow-md">
+              <Link key={b.id} href={`/app/b/${b.slug}`} className="brand-card group">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="grid size-10 place-items-center rounded-lg bg-brand-muted text-base font-bold text-accent-foreground uppercase">{b.name.slice(0, 1)}</div>
-                    <div>
-                      <div className="font-semibold text-ink">{b.name}</div>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="brand-header-avatar shrink-0">{b.name.slice(0, 1)}</div>
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-ink">{b.name}</div>
                       <div className="text-xs text-muted-foreground">{b.slug}.scail.id</div>
                     </div>
                   </div>
                   <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
                 </div>
-                <div className="mt-4 flex items-center gap-4 text-xs text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-4 border-t pt-4 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
                     <FileText className="size-3.5" /> {countFor(b.id)} halaman
                   </span>

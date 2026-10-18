@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 
 export function StatTile({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="rounded-xl border bg-card p-4">
+    <div className="stat-tile">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tracking-tight text-ink tabular-nums">{value}</div>
+      <div className="stat-tile-value text-ink">{value}</div>
       {hint ? <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div> : null}
     </div>
   );
@@ -37,7 +37,7 @@ export function BarList({
             </span>
           </div>
           <div className="mt-1 h-2 rounded-full bg-muted">
-            <div className="h-2 rounded-full" style={{ width: `${max > 0 ? Math.max(1.5, (r.value / max) * 100) : 0}%`, background: "#2a78d6" }} />
+            <div className="h-2 rounded-full" style={{ width: `${max > 0 ? Math.max(1.5, (r.value / max) * 100) : 0}%`, background: "var(--chart-blue)" }} />
           </div>
         </li>
       ))}

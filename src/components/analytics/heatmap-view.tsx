@@ -166,7 +166,7 @@ export function HeatmapView({ previewUrl, width, points }: { previewUrl: string;
               role="radio"
               aria-checked={mode === v}
               onClick={() => setMode(v)}
-              className={`rounded px-2.5 py-1 text-xs ${mode === v ? "bg-ink text-white" : "text-muted-foreground hover:text-foreground"}`}
+              className={`min-h-11 rounded-lg px-3 py-2 text-xs ${mode === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
             >
               {l}
             </button>

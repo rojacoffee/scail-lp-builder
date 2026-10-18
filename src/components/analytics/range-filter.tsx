@@ -31,7 +31,7 @@ export function RangeFilter({
             <Link
               key={p.label}
               href={`${base}?from=${p.from}&to=${today}`}
-              className={`rounded-md border px-2.5 py-1.5 text-xs ${active ? "border-ink bg-ink text-white" : "hover:bg-muted"}`}
+              className={`inline-flex min-h-11 items-center rounded-lg border px-3 text-xs ${active ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}
             >
               {p.label}
             </Link>
@@ -60,7 +60,7 @@ export function RangeFilter({
             </select>
           </label>
         ))}
-        <button type="submit" className="h-8 rounded-md bg-ink px-3 text-xs font-medium text-white">
+        <button type="submit" className="min-h-11 rounded-lg bg-primary px-4 text-xs font-medium text-primary-foreground">
           Terapkan
         </button>
       </form>

@@ -59,7 +59,7 @@ export default async function ExperimentPage({ params }: PageProps<"/app/b/[bran
       {/* Page Flow: entry URL → traffic split → variant pages → goal. */}
       <section className="rounded-xl border bg-card p-5" aria-label="Alur halaman">
         <h2 className="mb-4 font-semibold text-ink">Alur pengunjung</h2>
-        <div className="grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,0.9fr)]">
+        <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,0.9fr)]">
           <div className="rounded-lg border bg-muted/40 p-3 text-sm">
             <div className="text-xs text-muted-foreground">Link iklan</div>
             <div className="font-mono break-all text-ink">{entryUrl.replace(/^https?:\/\//, "")}</div>
@@ -75,13 +75,13 @@ export default async function ExperimentPage({ params }: PageProps<"/app/b/[bran
                   <span aria-hidden="true" className="h-px w-6 shrink-0 bg-border" />
                   <div className={`min-w-0 flex-1 rounded-lg border p-2.5 text-sm ${exp.winnerPageId === v.pageId ? "border-success" : ""}`}>
                     <div className="flex items-center gap-2">
-                      <span className="grid size-6 shrink-0 place-items-center rounded bg-ink text-xs font-semibold text-white">{v.label}</span>
+                      <span className="grid size-6 shrink-0 place-items-center rounded bg-primary text-xs font-semibold text-primary-foreground">{v.label}</span>
                       <Link href={`/app/editor/${v.page.id}`} className="truncate font-medium text-ink hover:underline">
                         {v.page.title}
                       </Link>
                       {exp.winnerPageId === v.pageId ? <Trophy className="size-4 text-success" aria-label="Pemenang" /> : null}
                     </div>
-                    <div className="mt-0.5 text-xs text-muted-foreground">
+                    <div className="mt-0.5 break-words text-xs text-muted-foreground">
                       /{v.page.slug} · {s ? `${num(s.visitors)} pengunjung · konversi ${pct(s.conversions, s.visitors)}` : "belum ada data"}
                     </div>
                   </div>

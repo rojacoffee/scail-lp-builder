@@ -22,25 +22,28 @@ const S = {
   stack: { display: "flex", flexDirection: "column", gap: 8 } as const,
   row: { display: "flex", gap: 6, flexWrap: "wrap" } as const,
   btn: {
-    font: "500 12px/1 system-ui, sans-serif",
+    font: "500 12px/1.4 var(--font-scail-sans), sans-serif",
+    minHeight: 44,
     padding: "8px 10px",
     borderRadius: 6,
-    border: "1px solid #cfd4da",
-    background: "#fff",
+    border: "1px solid var(--input)",
+    background: "var(--card)",
+    color: "var(--foreground)",
     cursor: "pointer",
   } as const,
   btnPrimary: {
-    font: "600 12px/1 system-ui, sans-serif",
+    font: "600 12px/1.4 var(--font-scail-sans), sans-serif",
+    minHeight: 44,
     padding: "8px 10px",
     borderRadius: 6,
-    border: "1px solid #0b2540",
-    background: "#0b2540",
-    color: "#fff",
+    border: "1px solid var(--primary)",
+    background: "var(--primary)",
+    color: "var(--primary-foreground)",
     cursor: "pointer",
   } as const,
-  hint: { font: "12px/1.4 system-ui, sans-serif", color: "#6b7280", margin: 0 } as const,
-  error: { font: "12px/1.4 system-ui, sans-serif", color: "#c92a2a", margin: 0 } as const,
-  box: { border: "1px solid #e5e7eb", borderRadius: 8, padding: 10, background: "#fafbfc" } as const,
+  hint: { font: "12px/1.5 var(--font-scail-sans), sans-serif", color: "var(--muted-foreground)", margin: 0 } as const,
+  error: { font: "12px/1.5 var(--font-scail-sans), sans-serif", color: "var(--destructive)", margin: 0 } as const,
+  box: { border: "1px solid var(--border)", borderRadius: 10, padding: 12, background: "var(--background)" } as const,
 };
 
 /* ------------------------------------------------------------- Image field */
@@ -142,17 +145,17 @@ function AssetLibrary({ brandId, onPick, onClose }: { brandId: string; onPick: (
       onClick={(e) => e.target === e.currentTarget && onClose()}
       style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(11,37,64,.45)", display: "grid", placeItems: "center", padding: 16 }}
     >
-      <div style={{ background: "#fff", borderRadius: 12, width: "min(1040px, 100%)", maxHeight: "88vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 60px rgba(0,0,0,.25)" }}>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", padding: 14, borderBottom: "1px solid #e5e7eb" }}>
+      <div className="asset-library-panel">
+        <div className="asset-library-header">
           <strong style={{ font: "600 14px system-ui", flex: "none" }}>Library gambar</strong>
-          <span style={{ font: "12px system-ui", color: "#6b7280", flex: "none" }}>{total != null ? `${total.toLocaleString("id-ID")} gambar` : ""}</span>
+          <span style={{ font: "12px system-ui", color: "var(--muted-foreground)", flex: "none" }}>{total != null ? `${total.toLocaleString("id-ID")} gambar` : ""}</span>
           <input
             autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Cari nama file…"
             aria-label="Cari gambar"
-            style={{ flex: 1, minWidth: 0, padding: "8px 10px", border: "1px solid #cfd4da", borderRadius: 6, font: "13px system-ui" }}
+            className="asset-library-search"
           />
           <button type="button" style={S.btn} onClick={onClose}>
             Tutup
@@ -161,21 +164,21 @@ function AssetLibrary({ brandId, onPick, onClose }: { brandId: string; onPick: (
         <div style={{ overflowY: "auto", padding: 14 }}>
           {error ? <p style={S.error}>{error}</p> : null}
           {!loading && rows.length === 0 ? <p style={S.hint}>{q ? "Tidak ada gambar yang cocok." : "Belum ada gambar di brand ini."}</p> : null}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(150px, 100%), 1fr))", gap: 10 }}>
             {rows.map((a) => (
               <button
                 key={a.id}
                 type="button"
                 title={a.originalName}
                 onClick={() => onPick({ assetId: a.id, src: a.src, variants: a.variants, width: a.width, height: a.height })}
-                style={{ padding: 0, border: "1px solid #e5e7eb", borderRadius: 8, background: "#fff", cursor: "pointer", textAlign: "left", overflow: "hidden" }}
+                style={{ padding: 0, border: "1px solid var(--border)", borderRadius: 10, background: "var(--card)", cursor: "pointer", textAlign: "left", overflow: "hidden" }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={a.variants["480"] || a.src} alt="" loading="lazy" style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block", background: "#f1f3f5" }} />
-                <span style={{ display: "block", padding: "6px 8px", font: "11px/1.3 system-ui", color: "#374151", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                <img src={a.variants["480"] || a.src} alt="" loading="lazy" style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block", background: "var(--muted)" }} />
+                <span style={{ display: "block", padding: "8px", font: "12px/1.4 system-ui", color: "var(--foreground)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {a.originalName}
                 </span>
-                <span style={{ display: "block", padding: "0 8px 6px", font: "10px system-ui", color: "#9aa5b1" }}>
+                <span style={{ display: "block", padding: "0 8px 8px", font: "11px system-ui", color: "var(--muted-foreground)" }}>
                   {a.width}×{a.height}
                 </span>
               </button>
@@ -225,7 +228,7 @@ function ImagePicker({ value, onChange, label }: { value: ImageValue | null; onC
       <div style={S.stack}>
         {value?.src ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={value.variants?.["480"] || value.src} alt="" style={{ width: "100%", borderRadius: 6, border: "1px solid #e5e7eb", maxHeight: 220, objectFit: "contain", background: "#f8f9fa" }} />
+          <img src={value.variants?.["480"] || value.src} alt="" style={{ width: "100%", borderRadius: 8, border: "1px solid var(--border)", maxHeight: 220, objectFit: "contain", background: "var(--muted)" }} />
         ) : null}
         <div style={S.row}>
           <button type="button" style={S.btnPrimary} disabled={busy} onClick={() => inputRef.current?.click()}>
@@ -289,14 +292,16 @@ function ColorInput({ value, onChange, label }: { value: string; onChange: (v: s
           type="color"
           value={hex}
           onChange={(e) => onChange(e.target.value)}
-          style={{ width: 38, height: 34, padding: 2, border: "1px solid #cfd4da", borderRadius: 6, background: "#fff", flex: "none" }}
+          aria-label={label}
+          style={{ width: 44, height: 44, padding: 2, border: "1px solid var(--input)", borderRadius: 8, background: "var(--card)", flex: "none" }}
         />
         <input
           type="text"
           value={value ?? ""}
           placeholder="#ffffff atau kosong"
           onChange={(e) => onChange(e.target.value.trim())}
-          style={{ flex: 1, minWidth: 0, padding: "8px 10px", border: "1px solid #cfd4da", borderRadius: 6, font: "13px system-ui" }}
+          aria-label={`Kode warna ${label}`}
+          style={{ flex: 1, minWidth: 0, minHeight: 44, padding: "8px 10px", border: "1px solid var(--input)", borderRadius: 8, background: "var(--card)", color: "var(--foreground)", font: "13px system-ui" }}
         />
         {value ? (
           <button type="button" style={S.btn} onClick={() => onChange("")} title="Kosongkan">
@@ -325,7 +330,7 @@ function ActionEditor({ value, onChange, label }: { value: Partial<ButtonAction>
   const a = withActionDefaults(value);
   const set = <K extends keyof ButtonAction>(key: K, v: ButtonAction[K]) => onChange({ ...a, [key]: v });
   const sub = (title: string) => (
-    <p style={{ font: "600 11px/1.3 system-ui", textTransform: "uppercase", letterSpacing: ".04em", color: "#495057", margin: "6px 0 0" }}>{title}</p>
+    <p style={{ font: "600 12px/1.4 system-ui", color: "var(--foreground)", margin: "8px 0 0" }}>{title}</p>
   );
 
   return (

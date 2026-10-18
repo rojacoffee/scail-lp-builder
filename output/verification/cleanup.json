@@ -1,0 +1,9 @@
+{
+  "temporaryDatabaseDropped": true,
+  "temporaryUsersRemovedWithDatabase": 4,
+  "temporaryPostgresStopped": true,
+  "temporaryAppStopped": true,
+  "credentialsAndBrowserStateRemoved": true,
+  "qaEnvironmentAndBuildRemoved": true,
+  "productionDatabaseUntouched": true
+}

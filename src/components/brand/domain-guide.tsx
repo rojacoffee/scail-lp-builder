@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
     <li className="flex gap-3">
-      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-xs font-semibold text-white">{n}</span>
+      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{n}</span>
       <div className="min-w-0 space-y-1 pt-0.5">
         <div className="font-medium text-ink">{title}</div>
         <div className="text-sm text-muted-foreground">{children}</div>

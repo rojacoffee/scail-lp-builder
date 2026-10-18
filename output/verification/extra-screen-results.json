@@ -1,0 +1,301 @@
+{
+  "checks": 42,
+  "results": [
+    {
+      "route": "/app/admin/brands/qa-studio",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/analytics",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/heatmap",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/optimizer",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/app/b/qa-studio/experiments/ui-experiment",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/app/admin/brands/qa-studio",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/analytics",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/heatmap",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/optimizer",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/app/b/qa-studio/experiments/ui-experiment",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/app/admin/brands/qa-studio",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/analytics",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/heatmap",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/optimizer",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/app/b/qa-studio/experiments/ui-experiment",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/app/admin/brands/qa-studio",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/analytics",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/heatmap",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/optimizer",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/app/b/qa-studio/experiments/ui-experiment",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/app/admin/brands/qa-studio",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/analytics",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/heatmap",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/optimizer",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024
+    },
+    {
+      "route": "/app/b/qa-studio/experiments/ui-experiment",
+      "width": 1024,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1024
+    },
+    {
+      "route": "/app/admin/brands/qa-studio",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/analytics",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/heatmap",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024
+    },
+    {
+      "route": "/app/b/qa-studio/pages/ui-page-0/optimizer",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024
+    },
+    {
+      "route": "/app/b/qa-studio/experiments/ui-experiment",
+      "width": 1024,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1024
+    },
+    {
+      "route": "/login",
+      "width": 320,
+      "theme": "light",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/login",
+      "width": 320,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 320
+    },
+    {
+      "route": "/login",
+      "width": 390,
+      "theme": "light",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/login",
+      "width": 390,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 390
+    },
+    {
+      "route": "/login",
+      "width": 1440,
+      "theme": "light",
+      "status": 200,
+      "scroll": 1440
+    },
+    {
+      "route": "/login",
+      "width": 1440,
+      "theme": "dark",
+      "status": 200,
+      "scroll": 1440
+    }
+  ],
+  "failures": [],
+  "loginValidation": true
+}

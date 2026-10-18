@@ -58,7 +58,7 @@ export default async function LeadsPage({ params, searchParams }: PageProps<"/ap
         <LeadNotifyForm brandId={brand.id} recipients={recipients.map((r) => ({ email: r.email, confirmed: !!r.confirmedAt }))} />
       </div>
 
-      <form method="get" className="grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-[1fr_200px_150px_150px_auto]">
+      <form method="get" className="lead-filters grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 2xl:grid-cols-[minmax(160px,1fr)_minmax(140px,200px)_150px_150px_auto]">
         {f.status ? <input type="hidden" name="status" value={f.status} /> : null}
         <input name="q" defaultValue={f.q} placeholder="Cari nama, nomor, atau email" aria-label="Cari lead" className="h-9 rounded-md border bg-card px-3 text-sm" />
         <select name="page" defaultValue={f.page} aria-label="Halaman" className="h-9 rounded-md border bg-card px-3 text-sm">
@@ -82,11 +82,11 @@ export default async function LeadsPage({ params, searchParams }: PageProps<"/ap
       </form>
 
       <nav className="flex gap-2 overflow-x-auto pb-1">
-        <Link href={`${base}${filterQuery({ ...f, status: null })}`} className={cn("rounded-full border px-3 py-1 text-sm whitespace-nowrap", !f.status ? "border-ink bg-ink text-white" : "bg-card hover:bg-muted")}>
+        <Link href={`${base}${filterQuery({ ...f, status: null })}`} className={cn("inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm whitespace-nowrap", !f.status ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted")}>
           Semua ({counts.reduce((n, c) => n + c._count, 0)})
         </Link>
         {LEAD_STATUSES.map((s) => (
-          <Link key={s} href={`${base}${filterQuery({ ...f, status: s })}`} className={cn("rounded-full border px-3 py-1 text-sm whitespace-nowrap", f.status === s ? "border-ink bg-ink text-white" : "bg-card hover:bg-muted")}>
+          <Link key={s} href={`${base}${filterQuery({ ...f, status: s })}`} className={cn("inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm whitespace-nowrap", f.status === s ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted")}>
             {LEAD_STATUS_LABEL[s]} ({countOf(s)})
           </Link>
         ))}

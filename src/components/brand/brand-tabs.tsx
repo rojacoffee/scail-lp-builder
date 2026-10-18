@@ -23,15 +23,15 @@ export function BrandTabs({ slug }: { slug: string }) {
     navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [pathname]);
   return (
-    <nav ref={navRef} aria-label="Menu brand" className="-mb-px mt-4 flex gap-5 overflow-x-auto">
+    <nav ref={navRef} aria-label="Menu brand" className="brand-tabs">
       {tabs.map((t) => (
         <Link
           key={t.href}
           href={t.href}
           aria-current={t.match(pathname) ? "page" : undefined}
           className={cn(
-            "border-b-2 pb-2.5 text-sm whitespace-nowrap transition-colors",
-            t.match(pathname) ? "border-brand font-medium text-ink" : "border-transparent text-muted-foreground hover:text-foreground",
+            "brand-tab",
+            t.match(pathname) ? "brand-tab-active" : "text-muted-foreground hover:text-foreground",
           )}
         >
           {t.label}

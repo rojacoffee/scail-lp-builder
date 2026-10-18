@@ -15,7 +15,7 @@ export function RunOptimizer({ pageId }: { pageId: string }) {
   const [days, setDays] = useState(14);
   const [pending, start] = useTransition();
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-9 rounded-md border bg-card px-2 text-sm" aria-label="Rentang data">
         <option value={7}>7 hari terakhir</option>
         <option value={14}>14 hari terakhir</option>

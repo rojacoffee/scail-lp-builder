@@ -1,0 +1,16 @@
+{
+  "menu": true,
+  "focus": true,
+  "tab": true,
+  "systemTheme": true,
+  "persist": true,
+  "canvasUnchanged": true,
+  "library": true,
+  "draft": true,
+  "publish": true,
+  "editorOverflow": {
+    "width": 390,
+    "scroll": 390
+  },
+  "errors": []
+}

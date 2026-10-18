@@ -30,7 +30,7 @@ export function LeadList({ brandId, base, leads }: { brandId: string; base: stri
           {selected.size ? `${selected.size} dipilih` : "Pilih"}
         </label>
         {selected.size ? (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-muted-foreground">Ubah status ke</span>
             <select value={status} onChange={(e) => setStatus(e.target.value as LeadStatusValue)} className="h-8 rounded-md border bg-card px-2 text-sm" aria-label="Status baru">
               {LEAD_STATUSES.map((s) => (
