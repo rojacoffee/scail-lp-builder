@@ -30,7 +30,7 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .lpb-card{display:flex;flex-direction:column;align-items:stretch;text-align:center;container-type:inline-size}
 .lpb-card-img{display:block;width:100%;height:auto;border-radius:var(--lpb-card-r,0px)}
 .lpb-card-badge{position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:999px;font:700 11px/1.3 system-ui,sans-serif}
-.lpb-card-media{position:relative}
+.lpb-card-media{position:relative;display:block;text-decoration:none;color:inherit}
 .lpb-card-name{font-weight:700;margin:10px 0 2px;font-size:17px;line-height:1.25}
 .lpb-card-price{font-weight:700;font-size:clamp(14px,9cqi,18px);display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;column-gap:6px;line-height:1.3}
 .lpb-card-strike,.lpb-card-now{white-space:nowrap}

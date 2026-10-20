@@ -1,6 +1,6 @@
 // Validation and inspection of Puck page data before it is stored or published.
 import { z } from "zod";
-import { actionHasEvent, actionHref, META_TO_TIKTOK, withActionDefaults, type MetaEvent } from "@/blocks/action";
+import { actionHasEvent, actionHref, META_TO_TIKTOK, productImageLabel, withActionDefaults, type MetaEvent } from "@/blocks/action";
 import { BLOCK_RENDERS, SLOT_PROPS } from "@/blocks/registry";
 import { BLOCK_DEFAULTS } from "@/blocks/defaults";
 import { DEFAULT_ROOT } from "@/blocks/root";
@@ -199,7 +199,10 @@ export function clickInventory(data: PageData, brandHasPixel: boolean, defaultWa
         for (const b of (p.buttons as Record<string, unknown>[] | undefined) ?? []) add(id, block.type, String(b.label ?? "Tombol"), b.action);
         break;
       case "ProductGrid":
-        for (const item of (p.products as Record<string, unknown>[] | undefined) ?? []) add(id, block.type, String(item.name ?? "Produk"), item.action);
+        for (const item of (p.products as Record<string, unknown>[] | undefined) ?? []) {
+          add(id, block.type, String(item.name ?? "Produk"), item.action);
+          if (p.imageClickable) add(id, block.type, productImageLabel(item.action as never, String(item.name ?? "")), item.action);
+        }
         break;
       case "Image":
         if (p.clickable) add(id, block.type, String(p.alt || "Gambar"), p.action);
@@ -263,8 +266,14 @@ export function ctaEventFromPage(data: PageData, blockId: string, label: string)
         break;
       case "ProductGrid": {
         const btn = (p.button ?? {}) as Record<string, unknown>;
-        for (const item of (p.products as Record<string, unknown>[] | undefined) ?? [])
+        for (const item of (p.products as Record<string, unknown>[] | undefined) ?? []) {
           consider(item.action, String(item.buttonLabel || btn.label || "Beli"), String(item.name ?? ""));
+          // A clickable photo reports the same event under its own label.
+          if (p.imageClickable) {
+            const photo = { ...(item.action as object), trackingLabel: productImageLabel(item.action as never, String(item.name ?? "")) };
+            consider(photo, "", String(item.name ?? ""));
+          }
+        }
         break;
       }
       case "Image":

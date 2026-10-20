@@ -65,6 +65,7 @@ export const BLOCK_DEFAULTS: Record<string, Record<string, any>> = {
     badgeBg: "#e03131",
     badgeColor: "#ffffff",
     button: { ...shopeeButton, label: "Cek di Shopee", subLabel: "", size: "sm", radius: 6 },
+    imageClickable: false,
     ...spacingDefaults,
     padY: 16,
     padX: 16,

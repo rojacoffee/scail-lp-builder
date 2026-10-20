@@ -2,7 +2,7 @@
 // same code renders inside the Puck editor and to static HTML for published
 // pages (src/blocks/render.tsx). Interactivity lives in public/lpb/runtime.js.
 import type { CSSProperties, ReactNode } from "react";
-import { actionAttrs, type ButtonAction } from "./action";
+import { actionAttrs, productImageLabel, type ButtonAction } from "./action";
 import { BUTTON_ICONS, brandLogoSrc, type IconStyle } from "./icons";
 import { isImage, safeUrl, srcSet, type ImageValue } from "./media";
 
@@ -208,12 +208,16 @@ export type ProductGridProps = Spacing & {
   badgeBg: string;
   badgeColor: string;
   button: ButtonStyle;
+  /** Product photos open the product's link and fire its event too (off by default). */
+  imageClickable: boolean;
   products: ProductItem[];
   anchor: string;
 };
 
 export function ProductGridBlock(p: ProductGridProps, ctx: RenderCtx) {
   const cols = p.columns === 1 ? 1 : 2;
+  const mediaAttrs = (item: ProductGridProps["products"][number]) =>
+    p.imageClickable ? actionAttrs({ ...item.action, trackingLabel: productImageLabel(item.action, item.name) }, item.name, ctx.defaultWa) : {};
   return (
     <div
       className="lpb-block lpb-grid"
@@ -227,9 +231,13 @@ export function ProductGridBlock(p: ProductGridProps, ctx: RenderCtx) {
         } as CSSProperties
       }
     >
-      {(p.products ?? []).map((item, i) => (
+      {(p.products ?? []).map((item, i) => {
+        const media = mediaAttrs(item);
+        // The photo takes the product's own link and event when the grid allows it.
+        const Media = media.href ? "a" : "div";
+        return (
         <div className="lpb-card" key={i}>
-          <div className="lpb-card-media">
+          <Media className="lpb-card-media" {...(media.href ? media : {})}>
             <Img
               image={item.image}
               alt={item.name}
@@ -242,7 +250,7 @@ export function ProductGridBlock(p: ProductGridProps, ctx: RenderCtx) {
                 {item.badge}
               </span>
             ) : null}
-          </div>
+          </Media>
           {item.name ? (
             <div className="lpb-card-name" style={{ color: p.nameColor || undefined }}>
               {item.name}
@@ -263,7 +271,8 @@ export function ProductGridBlock(p: ProductGridProps, ctx: RenderCtx) {
             ctx={ctx}
           />
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

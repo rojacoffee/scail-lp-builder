@@ -158,6 +158,14 @@ export function actionPayload(action: ButtonAction, label: string): string | und
   return JSON.stringify(payload);
 }
 
+/**
+ * Analytics label for a clickable product photo: the button's label with a
+ * prefix, so photo and button clicks are counted apart while firing the same event.
+ */
+export function productImageLabel(action: Partial<ButtonAction> | undefined, name: string): string {
+  return `Gambar: ${action?.trackingLabel || name || "produk"}`.slice(0, 80);
+}
+
 /** Props to spread on the clickable element. */
 export function actionAttrs(
   rawAction: Partial<ButtonAction> | undefined,

@@ -140,6 +140,12 @@ export const puckConfig: Config = {
           defaultItemProps: productDefault,
           getItemSummary: (item: any) => item.name || "Produk",
         },
+        // A select, not a radio: grids saved before this option show "Tidak" without being rewritten.
+        imageClickable: {
+          type: "select",
+          label: "Foto produk bisa diklik (ikut link & event tombolnya)",
+          options: [opt(false as any, "Tidak"), opt(true as any, "Ya")],
+        },
         columns: { type: "radio", label: "Kolom", options: [opt(1, "1"), opt(2, "2")] },
         gap: { type: "number", label: "Jarak antar produk (px)", min: 0, max: 48 },
         cardRadius: { type: "number", label: "Sudut foto (px)", min: 0, max: 40 },
