@@ -424,7 +424,8 @@ export async function syncSaasCacheRule() {
   await upsertCacheRule(process.env.CLOUDFLARE_ZONE_ID!, {
     description: "Scail LP Builder: cache brand landing pages (purged on publish)",
     expression:
-      '(not http.host in {"scail.id" "www.scail.id" "lp.scail.id"} and http.request.method eq "GET" and not starts_with(http.request.uri.path, "/lpb-lead"))',
+      // brand.scail.id is Metscail (signed-in dashboard): never edge-cached.
+      '(not http.host in {"scail.id" "www.scail.id" "lp.scail.id" "brand.scail.id"} and http.request.method eq "GET" and not starts_with(http.request.uri.path, "/lpb-lead"))',
     action: "set_cache_settings",
     action_parameters: { cache: true, edge_ttl: { mode: "respect_origin" }, browser_ttl: { mode: "respect_origin" } },
     enabled: true,

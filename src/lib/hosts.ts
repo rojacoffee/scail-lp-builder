@@ -15,6 +15,8 @@ export const RESERVED_SLUGS = new Set([
   "status",
   "connect",
   "localhost",
+  // Metscail (Meta ads desk) lives at brand.scail.id via the same tunnel.
+  "brand",
 ]);
 
 export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
