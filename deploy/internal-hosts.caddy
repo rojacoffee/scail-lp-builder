@@ -1,0 +1,59 @@
+# Imported by /etc/caddy/Caddyfile. Cloudflare Tunnel routes only the two
+# internal hostnames through these loopback listeners. Client LPs bypass them.
+(internal_app_headers) {
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+		-X-Powered-By
+		defer
+	}
+}
+
+(internal_app_errors) {
+	handle_errors {
+		import internal_app_headers
+		header {
+			Content-Security-Policy "frame-ancestors 'none'"
+			X-Frame-Options "DENY"
+			Cache-Control "no-store"
+		}
+		respond "Service temporarily unavailable" {err.status_code}
+	}
+}
+
+http://lp.scail.id:4505 {
+	bind 127.0.0.1
+	import internal_app_headers
+	@preview path /preview/*
+	header @preview {
+		+Content-Security-Policy "frame-ancestors 'self'"
+		X-Frame-Options "SAMEORIGIN"
+		defer
+	}
+	@dashboard not path /preview/*
+	header @dashboard {
+		+Content-Security-Policy "frame-ancestors 'none'"
+		X-Frame-Options "DENY"
+		defer
+	}
+	reverse_proxy [::1]:4005 {
+		trusted_proxies 127.0.0.1/32 ::1/128
+	}
+	import internal_app_errors
+}
+
+http://brand.scail.id:4506 {
+	bind 127.0.0.1
+	import internal_app_headers
+	header {
+		+Content-Security-Policy "frame-ancestors 'none'"
+		X-Frame-Options "DENY"
+		defer
+	}
+	reverse_proxy 127.0.0.1:4006 {
+		trusted_proxies 127.0.0.1/32 ::1/128
+	}
+	import internal_app_errors
+}
