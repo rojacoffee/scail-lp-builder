@@ -57,6 +57,18 @@ type AssetRow = {
   src: string;
 };
 
+async function imageFromLink(brandId: string, link: string): Promise<ImageValue> {
+  const res = await fetch(`/api/brands/${brandId}/assets?url=${encodeURIComponent(link)}`);
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || "Link tidak bisa dipakai");
+  return json.image as ImageValue;
+}
+
+/** Full address of a stored image, so it can be copied and pasted elsewhere. */
+function absoluteSrc(src: string): string {
+  return /^https?:\/\//i.test(src) ? src : `${window.location.origin}${src}`;
+}
+
 async function uploadFile(brandId: string, file: File): Promise<ImageValue> {
   const body = new FormData();
   body.set("file", file);
@@ -205,6 +217,34 @@ function ImagePicker({ value, onChange, label }: { value: ImageValue | null; onC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [link, setLink] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const applyLink = async () => {
+    if (!link.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      onChange(await imageFromLink(brandId, link));
+      setLink("");
+      setLinkOpen(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Link tidak bisa dipakai");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copyLink = async () => {
+    if (!value?.src) return;
+    try {
+      await navigator.clipboard.writeText(absoluteSrc(value.src));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setError("Tidak bisa menyalin. Pilih teks link lalu salin manual.");
+    }
+  };
 
   const onFile = useCallback(
     async (file: File | undefined) => {
@@ -237,6 +277,9 @@ function ImagePicker({ value, onChange, label }: { value: ImageValue | null; onC
           <button type="button" style={S.btn} onClick={() => setLibraryOpen((o) => !o)}>
             Pilih dari library
           </button>
+          <button type="button" style={S.btn} onClick={() => setLinkOpen((o) => !o)}>
+            Pakai link
+          </button>
           {value?.src ? (
             <button type="button" style={S.btn} onClick={() => onChange(null)}>
               Hapus
@@ -250,7 +293,42 @@ function ImagePicker({ value, onChange, label }: { value: ImageValue | null; onC
           hidden
           onChange={(e) => onFile(e.target.files?.[0])}
         />
-        <p style={S.hint}>JPG/PNG/WebP, maks 15 MB. Otomatis dikompres ke WebP.</p>
+        {linkOpen ? (
+          <div style={{ display: "flex", gap: 6 }}>
+            <input
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void applyLink();
+                }
+              }}
+              placeholder="Tempel link gambar dari library"
+              aria-label="Link gambar"
+              autoFocus
+              style={{ ...S.btn, flex: 1, minWidth: 0, cursor: "text" }}
+            />
+            <button type="button" style={S.btnPrimary} disabled={busy || !link.trim()} onClick={() => void applyLink()}>
+              Pakai
+            </button>
+          </div>
+        ) : null}
+        {value?.src ? (
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <input
+              readOnly
+              value={absoluteSrc(value.src)}
+              aria-label="Link gambar ini"
+              onFocus={(e) => e.currentTarget.select()}
+              style={{ ...S.btn, flex: 1, minWidth: 0, minHeight: 36, fontFamily: "var(--font-scail-mono, monospace)", fontSize: 11, cursor: "text" }}
+            />
+            <button type="button" style={{ ...S.btn, minHeight: 36 }} onClick={() => void copyLink()}>
+              {copied ? "Tersalin" : "Salin link"}
+            </button>
+          </div>
+        ) : null}
+        <p style={S.hint}>JPG/PNG/WebP, maks 15 MB. Otomatis dikompres ke WebP. Link gambar dari library brand ini bisa ditempel lewat Pakai link.</p>
         {error ? <p style={S.error}>{error}</p> : null}
         {libraryOpen
           ? createPortal(

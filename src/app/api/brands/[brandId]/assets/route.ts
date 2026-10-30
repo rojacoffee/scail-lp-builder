@@ -36,12 +36,34 @@ function toImageValue(asset: { id: string; variants: unknown; width: number | nu
 const PAGE_SIZE = 60;
 
 /** Newest first, filename search, cursor pagination (60 per page). */
+/** brand and file id from a library image link (any host, any size), e.g. /lpb-media/img/<brand>/<id>-1080.webp */
+function libraryFileId(link: string): { brandId: string; id: string } | null {
+  let path: string;
+  try {
+    path = new URL(link.trim(), "https://lp.invalid").pathname;
+  } catch {
+    return null;
+  }
+  const m = path.match(/\/img\/([a-z0-9]{10,40})\/([A-Za-z0-9_-]{8,40})-\d{2,5}\.webp$/);
+  return m ? { brandId: m[1], id: m[2] } : null;
+}
+
 export async function GET(req: Request, ctx: RouteContext<"/api/brands/[brandId]/assets">) {
   const { brandId } = await ctx.params;
   const user = await getUserForBrand(brandId);
   if (!user) return NextResponse.json({ error: "Tidak diizinkan" }, { status: 403 });
 
   const url = new URL(req.url);
+  // A pasted image link: resolve it to this brand's library image, with all its sizes.
+  const link = url.searchParams.get("url");
+  if (link !== null) {
+    const file = libraryFileId(link);
+    if (!file) return NextResponse.json({ error: "Link ini bukan gambar dari library LP Builder. Upload gambarnya dulu." }, { status: 422 });
+    if (file.brandId !== brandId) return NextResponse.json({ error: "Gambar ini milik brand lain. Upload ke brand ini dulu." }, { status: 403 });
+    const asset = await prisma.asset.findFirst({ where: { brandId, status: "READY", originalKey: { startsWith: `raw/${brandId}/${file.id}.` } } });
+    if (!asset) return NextResponse.json({ error: "Gambar tidak ditemukan di library brand ini." }, { status: 404 });
+    return NextResponse.json({ image: toImageValue(asset) });
+  }
   const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
   const cursor = url.searchParams.get("cursor");
   const where = { brandId, status: "READY" as const, kind: "IMAGE" as const, ...(q ? { originalName: { contains: q, mode: "insensitive" as const } } : {}) };
