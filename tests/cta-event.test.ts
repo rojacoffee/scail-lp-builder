@@ -62,3 +62,30 @@ describe("odd product count", () => {
     expect(html({ oddLast: "center", columns: 1 })).not.toContain("lpb-grid-odd");
   });
 });
+
+describe("product text size", () => {
+  it("adds size classes only when small or large is chosen", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { ProductGridBlock } = await import("@/blocks/components");
+    const { BLOCK_DEFAULTS } = await import("@/blocks/defaults");
+    const ctx = { isEditing: false, defaultWa: null } as never;
+    const html = (props: Record<string, unknown>) => renderToStaticMarkup(ProductGridBlock({ ...BLOCK_DEFAULTS.ProductGrid, ...props } as never, ctx));
+    expect(html({ nameSize: "l", priceSize: "s" })).toMatch(/class="lpb-block lpb-grid lpb-name-l lpb-price-s"/);
+    expect(html({})).toMatch(/class="lpb-block lpb-grid"/);
+    expect(html({ nameSize: undefined, priceSize: "x" })).toMatch(/class="lpb-block lpb-grid"/);
+  });
+});
+
+describe("long product names", () => {
+  it("are cut after the chosen number of lines only when a limit is set", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { ProductGridBlock } = await import("@/blocks/components");
+    const { BLOCK_DEFAULTS } = await import("@/blocks/defaults");
+    const ctx = { isEditing: false, defaultWa: null } as never;
+    const html = (props: Record<string, unknown>) => renderToStaticMarkup(ProductGridBlock({ ...BLOCK_DEFAULTS.ProductGrid, ...props } as never, ctx));
+    expect(html({ nameLines: "2" })).toContain("lpb-name-clamp");
+    expect(html({ nameLines: "2" })).toContain("--lpb-name-lines:2");
+    expect(html({ nameLines: "0" })).not.toContain("lpb-name-clamp");
+    expect(html({ nameLines: "9" })).not.toContain("lpb-name-clamp");
+  });
+});

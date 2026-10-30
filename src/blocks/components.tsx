@@ -212,6 +212,11 @@ export type ProductGridProps = Spacing & {
   imageClickable: boolean;
   /** Where a lone last product sits when a 2-column grid has an odd count. */
   oddLast?: "left" | "center" | "full";
+  /** Text size of product names and prices; missing = "m" (the original size). */
+  nameSize?: "s" | "m" | "l";
+  priceSize?: "s" | "m" | "l";
+  /** Cut long product names after this many lines with "…"; missing or "0" = no limit. */
+  nameLines?: "0" | "1" | "2" | "3";
   products: ProductItem[];
   anchor: string;
 };
@@ -222,7 +227,15 @@ export function ProductGridBlock(p: ProductGridProps, ctx: RenderCtx) {
     p.imageClickable ? actionAttrs({ ...item.action, trackingLabel: productImageLabel(item.action, item.name) }, item.name, ctx.defaultWa) : {};
   return (
     <div
-      className={`lpb-block lpb-grid${cols === 2 && (p.oddLast === "center" || p.oddLast === "full") ? ` lpb-grid-odd-${p.oddLast}` : ""}`}
+      className={[
+        "lpb-block lpb-grid",
+        cols === 2 && (p.oddLast === "center" || p.oddLast === "full") ? `lpb-grid-odd-${p.oddLast}` : "",
+        p.nameSize === "s" || p.nameSize === "l" ? `lpb-name-${p.nameSize}` : "",
+        p.priceSize === "s" || p.priceSize === "l" ? `lpb-price-${p.priceSize}` : "",
+        ["1", "2", "3"].includes(String(p.nameLines)) ? "lpb-name-clamp" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       id={p.anchor || undefined}
       style={
         {
@@ -231,6 +244,7 @@ export function ProductGridBlock(p: ProductGridProps, ctx: RenderCtx) {
           "--lpb-gap": `${p.gap ?? 16}px`,
           "--lpb-cols": cols,
           "--lpb-card-r": `${p.cardRadius ?? 0}px`,
+          ...(["1", "2", "3"].includes(String(p.nameLines)) ? { "--lpb-name-lines": Number(p.nameLines) } : {}),
         } as CSSProperties
       }
     >
@@ -255,7 +269,7 @@ export function ProductGridBlock(p: ProductGridProps, ctx: RenderCtx) {
             ) : null}
           </Media>
           {item.name ? (
-            <div className="lpb-card-name" style={{ color: p.nameColor || undefined }}>
+            <div className="lpb-card-name" style={{ color: p.nameColor || undefined }} title={item.name}>
               {item.name}
             </div>
           ) : null}

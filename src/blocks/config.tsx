@@ -156,7 +156,15 @@ export const puckConfig: Config = {
         },
         gap: { type: "number", label: "Jarak antar produk (px)", min: 0, max: 48 },
         cardRadius: { type: "number", label: "Sudut foto (px)", min: 0, max: 40 },
+        // Selects, so grids saved before these options read as "Sedang" without being rewritten.
+        nameSize: { type: "select", label: "Ukuran nama produk", options: [opt("m", "Sedang"), opt("s", "Kecil"), opt("l", "Besar")] },
+        nameLines: {
+          type: "select",
+          label: "Nama panjang dipotong setelah",
+          options: [opt("0", "Tidak dipotong"), opt("1", "1 baris"), opt("2", "2 baris"), opt("3", "3 baris")],
+        },
         nameColor: colorField("Warna nama"),
+        priceSize: { type: "select", label: "Ukuran harga", options: [opt("m", "Sedang"), opt("s", "Kecil"), opt("l", "Besar")] },
         priceColor: colorField("Warna harga"),
         badgeBg: colorField("Warna badge"),
         badgeColor: colorField("Warna teks badge"),

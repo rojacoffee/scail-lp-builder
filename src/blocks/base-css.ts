@@ -38,6 +38,13 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .lpb-card-strike,.lpb-card-now{white-space:nowrap}
 @container (max-width:220px){.lpb-card-price{flex-direction:column;align-items:center;row-gap:0}}
 .lpb-card-strike{text-decoration:line-through;opacity:.55;font-size:clamp(11px,6.5cqi,13px);font-weight:400}
+.lpb-name-clamp .lpb-card-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lpb-name-lines,2);line-clamp:var(--lpb-name-lines,2);overflow:hidden}
+.lpb-name-s .lpb-card-name{font-size:14px}
+.lpb-name-l .lpb-card-name{font-size:20px}
+.lpb-price-s .lpb-card-price{font-size:clamp(12px,7.5cqi,15px)}
+.lpb-price-s .lpb-card-strike{font-size:clamp(10px,5.5cqi,11px)}
+.lpb-price-l .lpb-card-price{font-size:clamp(16px,10.5cqi,22px)}
+.lpb-price-l .lpb-card-strike{font-size:clamp(12px,7.5cqi,15px)}
 .lpb-card .lpb-btn{margin-top:10px}
 .lpb-h{margin:0;line-height:1.2}
 .lpb-text{margin:0;white-space:normal}
