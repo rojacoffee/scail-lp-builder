@@ -148,6 +148,12 @@ export const puckConfig: Config = {
           options: [opt(false as any, "Tidak"), opt(true as any, "Ya")],
         },
         columns: { type: "radio", label: "Kolom", options: [opt(1, "1"), opt(2, "2")] },
+        // A select, so grids saved before this option read as "Rata kiri" without being rewritten.
+        oddLast: {
+          type: "select",
+          label: "Produk terakhir kalau jumlahnya ganjil",
+          options: [opt("left", "Rata kiri (kanan kosong)"), opt("center", "Di tengah"), opt("full", "Lebar penuh")],
+        },
         gap: { type: "number", label: "Jarak antar produk (px)", min: 0, max: 48 },
         cardRadius: { type: "number", label: "Sudut foto (px)", min: 0, max: 40 },
         nameColor: colorField("Warna nama"),
@@ -157,6 +163,12 @@ export const puckConfig: Config = {
         button: { type: "object", label: "Gaya tombol (semua produk)", objectFields: buttonStyleFields },
         ...spacingFields,
         ...anchorField,
+      },
+      resolveFields: (data, { fields }) => {
+        if (data.props.columns !== 1) return fields;
+        const rest = { ...(fields as any) };
+        delete rest.oddLast;
+        return rest;
       },
       defaultProps: BLOCK_DEFAULTS.ProductGrid,
       render: block("ProductGrid"),

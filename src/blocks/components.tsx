@@ -210,6 +210,8 @@ export type ProductGridProps = Spacing & {
   button: ButtonStyle;
   /** Product photos open the product's link and fire its event too (off by default). */
   imageClickable: boolean;
+  /** Where a lone last product sits when a 2-column grid has an odd count. */
+  oddLast?: "left" | "center" | "full";
   products: ProductItem[];
   anchor: string;
 };
@@ -220,12 +222,13 @@ export function ProductGridBlock(p: ProductGridProps, ctx: RenderCtx) {
     p.imageClickable ? actionAttrs({ ...item.action, trackingLabel: productImageLabel(item.action, item.name) }, item.name, ctx.defaultWa) : {};
   return (
     <div
-      className="lpb-block lpb-grid"
+      className={`lpb-block lpb-grid${cols === 2 && (p.oddLast === "center" || p.oddLast === "full") ? ` lpb-grid-odd-${p.oddLast}` : ""}`}
       id={p.anchor || undefined}
       style={
         {
           ...boxStyle(p),
           gap: p.gap ?? 16,
+          "--lpb-gap": `${p.gap ?? 16}px`,
           "--lpb-cols": cols,
           "--lpb-card-r": `${p.cardRadius ?? 0}px`,
         } as CSSProperties

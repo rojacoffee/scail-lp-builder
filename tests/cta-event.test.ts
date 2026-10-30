@@ -48,3 +48,17 @@ describe("clickable product photos", () => {
     expect(off).not.toMatch(/<a class="lpb-card-media"/);
   });
 });
+
+describe("odd product count", () => {
+  it("can center or widen a lone last product in a 2-column grid, and leaves old grids alone", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { ProductGridBlock } = await import("@/blocks/components");
+    const { BLOCK_DEFAULTS } = await import("@/blocks/defaults");
+    const ctx = { isEditing: false, defaultWa: null } as never;
+    const html = (props: Record<string, unknown>) => renderToStaticMarkup(ProductGridBlock({ ...BLOCK_DEFAULTS.ProductGrid, ...props } as never, ctx));
+    expect(html({ oddLast: "center" })).toContain("lpb-grid-odd-center");
+    expect(html({ oddLast: "full" })).toContain("lpb-grid-odd-full");
+    expect(html({ oddLast: undefined })).not.toContain("lpb-grid-odd");
+    expect(html({ oddLast: "center", columns: 1 })).not.toContain("lpb-grid-odd");
+  });
+});
