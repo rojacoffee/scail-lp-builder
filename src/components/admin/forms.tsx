@@ -4,6 +4,8 @@ import { useActionState, useState, useTransition } from "react";
 import {
   createBrandAction,
   createOperatorAction,
+  deleteBrandAction,
+  deleteUserAction,
   resetPasswordAction,
   setBrandActiveAction,
   setOperatorBrandAction,
@@ -167,5 +169,62 @@ export function CreateOperatorForm({ loginUrl }: { loginUrl: string }) {
       <Feedback state={state} loginUrl={loginUrl} />
       <Button type="submit" disabled={pending}>{pending ? "Membuat…" : "Buat akun"}</Button>
     </form>
+  );
+}
+
+/**
+ * Permanent delete behind a typed confirmation: the button stays disabled until
+ * the exact name is typed, and the server checks it again.
+ */
+export function DeleteForever({
+  kind,
+  id,
+  confirmText,
+  disabledReason,
+}: {
+  kind: "brand" | "user";
+  id: string;
+  confirmText: string;
+  disabledReason?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const what = kind === "brand" ? "workspace" : "akun";
+  if (disabledReason) return <p className="text-sm text-muted-foreground">{disabledReason}</p>;
+  if (!open)
+    return (
+      <Button type="button" size="sm" variant="outline" className="border-destructive/40 text-destructive hover:bg-destructive/10" onClick={() => setOpen(true)}>
+        Hapus {what}
+      </Button>
+    );
+  return (
+    <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
+      <Label htmlFor={`del-${id}`} className="text-sm">
+        Ketik <span className="font-mono font-semibold">{confirmText}</span> untuk menghapus {what} ini selamanya.
+      </Label>
+      <Input id={`del-${id}`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} className="font-mono" />
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      <div className="flex gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="destructive"
+          disabled={pending || typed.trim().toLowerCase() !== confirmText}
+          onClick={() =>
+            start(async () => {
+              const r = kind === "brand" ? await deleteBrandAction(id, typed) : await deleteUserAction(id, typed);
+              if (r?.error) setError(r.error);
+            })
+          }
+        >
+          {pending ? "Menghapus…" : `Hapus ${what} selamanya`}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => { setOpen(false); setTyped(""); setError(null); }}>
+          Batal
+        </Button>
+      </div>
+    </div>
   );
 }

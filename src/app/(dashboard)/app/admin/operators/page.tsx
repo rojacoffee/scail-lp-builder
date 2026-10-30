@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/auth";
 import { loginUrl } from "@/lib/urls";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { ActiveSwitch, CreateOperatorForm, OperatorBrandToggle, ResetPasswordButton } from "@/components/admin/forms";
+import { ActiveSwitch, CreateOperatorForm, DeleteForever, OperatorBrandToggle, ResetPasswordButton } from "@/components/admin/forms";
 import { Badge } from "@/components/ui/badge";
 
 export const metadata: Metadata = { title: "Tim Scail" };
@@ -47,6 +47,11 @@ export default async function OperatorsPage() {
                   </div>
                 ) : null}
               </div>
+              {u.id !== me.id ? (
+                <div className="mt-4">
+                  <DeleteForever kind="user" id={u.id} confirmText={u.username} />
+                </div>
+              ) : null}
               {u.platformRole === "OPERATOR" ? (
                 <div className="mt-4 flex flex-wrap gap-2">
                   {brands.map((b) => (

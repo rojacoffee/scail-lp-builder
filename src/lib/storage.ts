@@ -92,6 +92,20 @@ export async function readLocalObject(key: string): Promise<Buffer | null> {
   }
 }
 
+/** Remove every stored file of one brand: originals and public variants. */
+export async function deleteBrandFiles(brandId: string, assets: { originalKey: string; variants: unknown }[]): Promise<void> {
+  const prefix = publicUrl("");
+  const keys = assets.flatMap((a) => [
+    a.originalKey,
+    ...Object.values((a.variants ?? {}) as Record<string, string>).flatMap((url) => (url.startsWith(prefix) ? [url.slice(prefix.length)] : [])),
+  ]);
+  for (const key of keys) await deleteObject(key).catch(() => {});
+  if (DRIVER === "local" && /^[a-z0-9]+$/.test(brandId)) {
+    // Anything a failed upload left behind.
+    for (const dir of ["img", "raw"]) await rm(path.join(LOCAL_ROOT, dir, brandId), { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 export function publicUrl(key: string): string {
   if (DRIVER === "r2") return `${(process.env.ASSET_PUBLIC_BASE ?? "").replace(/\/$/, "")}/${key}`;
   // Root-relative so the same URL works on lp.scail.id, brand hosts and localhost.

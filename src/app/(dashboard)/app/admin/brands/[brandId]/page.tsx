@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/auth";
 import { loginUrl } from "@/lib/urls";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { ActiveSwitch, OperatorBrandToggle, ResetPasswordButton, UpdateBrandForm } from "@/components/admin/forms";
+import { ActiveSwitch, DeleteForever, OperatorBrandToggle, ResetPasswordButton, UpdateBrandForm } from "@/components/admin/forms";
 import { Button } from "@/components/ui/button";
 
 export default async function AdminBrandPage({ params }: PageProps<"/app/admin/brands/[brandId]">) {
@@ -12,7 +12,7 @@ export default async function AdminBrandPage({ params }: PageProps<"/app/admin/b
   const { brandId } = await params;
   const brand = await prisma.brand.findUnique({
     where: { id: brandId },
-    include: { memberships: { include: { user: true } } },
+    include: { memberships: { include: { user: true } }, domains: { select: { hostname: true } } },
   });
   if (!brand) notFound();
   const account = brand.memberships.find((m) => m.role === "BRAND_ACCOUNT")?.user;
@@ -65,6 +65,25 @@ export default async function AdminBrandPage({ params }: PageProps<"/app/admin/b
               <ActiveSwitch id={brand.id} active={brand.active} kind="brand" />
             </div>
           </div>
+        </section>
+
+        <section className="rounded-xl border border-destructive/30 bg-card p-5 md:p-6">
+          <h2 className="font-semibold text-ink">Hapus workspace</h2>
+          <p className="mb-3 text-sm text-muted-foreground">
+            Menghapus semua halaman, lead, A/B test, analytics, gambar, dan akun brand {account ? <span className="font-mono">{account.username}</span> : null} selamanya. Tidak bisa dibatalkan. Ekspor lead dulu kalau masih perlu.
+          </p>
+          <DeleteForever
+            kind="brand"
+            id={brand.id}
+            confirmText={brand.slug}
+            disabledReason={
+              brand.active
+                ? "Nonaktifkan workspace dulu (Status brand di atas) sebelum bisa dihapus."
+                : brand.domains.length
+                  ? `Hapus domain ${brand.domains.map((d) => d.hostname).join(", ")} dulu di tab Domain workspace ini.`
+                  : undefined
+            }
+          />
         </section>
 
         <section className="rounded-xl border bg-card p-5 md:p-6">

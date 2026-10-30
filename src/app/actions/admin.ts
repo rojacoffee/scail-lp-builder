@@ -3,6 +3,7 @@
 import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
@@ -10,6 +11,7 @@ import { revokeAllSessions } from "@/lib/session";
 import { writeAuditLog } from "@/lib/audit";
 import { RESERVED_SLUGS, SLUG_PATTERN } from "@/lib/hosts";
 import { invalidateBrandCache } from "@/lib/site";
+import { deleteBrandFiles } from "@/lib/storage";
 import { normalizeWaNumber } from "@/blocks/action";
 
 export type AdminState = { error?: string; ok?: string; credentials?: { username: string; password: string } } | undefined;
@@ -109,6 +111,70 @@ export async function setBrandActiveAction(brandId: string, active: boolean): Pr
   }
   await writeAuditLog({ userId: admin.id, brandId, action: active ? "brand.activate" : "brand.deactivate", targetType: "brand", targetId: brandId });
   revalidatePath("/app", "layout");
+}
+
+/**
+ * Delete a workspace (brand) for good: pages, versions, leads, experiments,
+ * analytics, uploaded files, and its brand account. The brand must be
+ * deactivated and have no domains first, and the admin types its slug.
+ */
+export async function deleteBrandAction(brandId: string, confirmSlug: string): Promise<{ error?: string }> {
+  const admin = await requireSuperAdmin();
+  const brand = await prisma.brand.findUnique({
+    where: { id: brandId },
+    include: { domains: { select: { hostname: true } }, memberships: { include: { user: { include: { memberships: true } } } } },
+  });
+  if (!brand) return { error: "Workspace tidak ditemukan." };
+  if (confirmSlug.trim().toLowerCase() !== brand.slug) return { error: `Ketik ${brand.slug} untuk konfirmasi.` };
+  if (brand.active) return { error: "Nonaktifkan workspace ini dulu." };
+  if (brand.domains.length) return { error: `Hapus domain ${brand.domains.map((d) => d.hostname).join(", ")} dulu di tab Domain.` };
+
+  // Its brand account goes too, unless that login also belongs to another workspace or the Scail team.
+  const accounts = brand.memberships
+    .filter((m) => m.role === "BRAND_ACCOUNT" && m.user.platformRole === "NONE" && m.user.memberships.length === 1)
+    .map((m) => m.user);
+  const [pages, assets] = await Promise.all([
+    prisma.page.findMany({ where: { brandId }, select: { id: true } }),
+    prisma.asset.findMany({ where: { brandId }, select: { originalKey: true, variants: true } }),
+  ]);
+  const pageIds = pages.map((p) => p.id);
+
+  await prisma.$transaction(async (tx) => {
+    // Analytics live outside Prisma's schema, so they are not cascaded.
+    await tx.$executeRaw`DELETE FROM analytics.events WHERE brand_id = ${brandId}`;
+    await tx.$executeRaw`DELETE FROM analytics.page_visitors WHERE page_id = ANY(${pageIds}::text[])`;
+    await tx.$executeRaw`DELETE FROM analytics.page_views WHERE page_id = ANY(${pageIds}::text[])`;
+    await tx.user.deleteMany({ where: { id: { in: accounts.map((u) => u.id) } } });
+    await tx.brand.delete({ where: { id: brandId } });
+  });
+  await deleteBrandFiles(brandId, assets);
+  invalidateBrandCache(brand.slug);
+  await writeAuditLog({
+    userId: admin.id,
+    action: "brand.delete",
+    targetType: "brand",
+    targetId: brandId,
+    meta: { name: brand.name, slug: brand.slug, pages: pageIds.length, accounts: accounts.map((u) => u.username) },
+  });
+  revalidatePath("/app", "layout");
+  redirect("/app/admin/brands");
+}
+
+/** Delete a login for good. Not yourself, and never the last Super Admin. */
+export async function deleteUserAction(userId: string, confirmUsername: string): Promise<{ error?: string }> {
+  const admin = await requireSuperAdmin();
+  if (userId === admin.id) return { error: "Akun sendiri tidak bisa dihapus." };
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) return { error: "Akun tidak ditemukan." };
+  if (confirmUsername.trim().toLowerCase() !== user.username) return { error: `Ketik ${user.username} untuk konfirmasi.` };
+  if (user.platformRole === "SUPER_ADMIN" && (await prisma.user.count({ where: { platformRole: "SUPER_ADMIN", active: true } })) <= 1) {
+    return { error: "Ini Super Admin terakhir yang aktif." };
+  }
+  // Sessions, memberships and notes go with it; audit entries keep the action without the user.
+  await prisma.user.delete({ where: { id: userId } });
+  await writeAuditLog({ userId: admin.id, action: "user.delete", targetType: "user", targetId: userId, meta: { username: user.username, role: user.platformRole } });
+  revalidatePath("/app", "layout");
+  return {};
 }
 
 export async function resetPasswordAction(_prev: AdminState, formData: FormData): Promise<AdminState> {
