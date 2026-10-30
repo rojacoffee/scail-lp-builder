@@ -41,7 +41,9 @@ const CreateBrandSchema = z.object({
   name: z.string().trim().min(2, "Nama brand minimal 2 karakter.").max(80),
   slug: slugSchema,
   defaultWa: z.string().trim().max(20).optional(),
-  username: usernameSchema,
+  // Optional: a workspace may be run by the Scail team or by accounts that already exist.
+  username: usernameSchema.optional(),
+  accountIds: z.array(z.string().min(1)).max(50),
 });
 
 export async function createBrandAction(_prev: AdminState, formData: FormData): Promise<AdminState> {
@@ -50,30 +52,48 @@ export async function createBrandAction(_prev: AdminState, formData: FormData): 
     name: formData.get("name"),
     slug: formData.get("slug"),
     defaultWa: formData.get("defaultWa") || undefined,
-    username: formData.get("username"),
+    username: String(formData.get("username") ?? "").trim() || undefined,
+    accountIds: formData.getAll("accountIds").map(String),
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
-  const { name, slug, defaultWa, username } = parsed.data;
+  const { name, slug, defaultWa, username, accountIds } = parsed.data;
 
   if (await prisma.brand.findUnique({ where: { slug } })) return { error: "Subdomain sudah dipakai brand lain." };
-  if (await prisma.user.findUnique({ where: { username } })) return { error: "Username sudah dipakai." };
+  if (username && (await prisma.user.findUnique({ where: { username } }))) return { error: "Username sudah dipakai. Pilih akunnya di daftar akun yang sudah ada." };
+  // Existing logins: operators join as operators, brand accounts as brand accounts. Super Admins see every brand anyway.
+  const existing = await prisma.user.findMany({ where: { id: { in: accountIds }, active: true, platformRole: { in: ["OPERATOR", "NONE"] } } });
 
-  const password = tempPassword();
-  const passwordHash = await hashPassword(password);
+  const password = username ? tempPassword() : null;
+  const passwordHash = password ? await hashPassword(password) : null;
   const brand = await prisma.$transaction(async (tx) => {
     const brand = await tx.brand.create({
       data: { name, slug, defaultWaNumber: defaultWa ? normalizeWaNumber(defaultWa) : null, tracking: { create: {} } },
     });
-    const user = await tx.user.create({
-      data: { username, name, passwordHash, platformRole: "NONE", mustChangePassword: true },
-    });
-    await tx.membership.create({ data: { userId: user.id, brandId: brand.id, role: "BRAND_ACCOUNT" } });
+    if (username && passwordHash) {
+      const user = await tx.user.create({
+        data: { username, name, passwordHash, platformRole: "NONE", mustChangePassword: true },
+      });
+      await tx.membership.create({ data: { userId: user.id, brandId: brand.id, role: "BRAND_ACCOUNT" } });
+    }
+    for (const u of existing) {
+      await tx.membership.create({ data: { userId: u.id, brandId: brand.id, role: u.platformRole === "OPERATOR" ? "OPERATOR" : "BRAND_ACCOUNT" } });
+    }
     return brand;
   });
 
-  await writeAuditLog({ userId: admin.id, brandId: brand.id, action: "brand.create", targetType: "brand", targetId: brand.id, meta: { slug, username } });
+  await writeAuditLog({
+    userId: admin.id,
+    brandId: brand.id,
+    action: "brand.create",
+    targetType: "brand",
+    targetId: brand.id,
+    meta: { slug, username: username ?? null, existing: existing.map((u) => u.username) },
+  });
   revalidatePath("/app", "layout");
-  return { ok: `Brand ${name} dibuat.`, credentials: { username, password } };
+  const access = existing.length ? ` Akses diberikan ke ${existing.map((u) => u.username).join(", ")}.` : "";
+  return username && password
+    ? { ok: `Brand ${name} dibuat.${access}`, credentials: { username, password } }
+    : { ok: `Brand ${name} dibuat.${access}` };
 }
 
 const UpdateBrandSchema = z.object({

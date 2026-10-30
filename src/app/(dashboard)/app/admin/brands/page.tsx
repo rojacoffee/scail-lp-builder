@@ -11,17 +11,26 @@ export const metadata: Metadata = { title: "Kelola brand" };
 
 export default async function AdminBrandsPage() {
   await requireSuperAdmin();
+  const accounts = await prisma.user.findMany({
+    where: { active: true, platformRole: { in: ["OPERATOR", "NONE"] } },
+    orderBy: [{ platformRole: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, username: true, platformRole: true },
+  });
   const brands = await prisma.brand.findMany({
     orderBy: { createdAt: "desc" },
     include: { memberships: { where: { role: "BRAND_ACCOUNT" }, include: { user: true } }, _count: { select: { pages: true } } },
   });
   return (
     <>
-      <PageHeader title="Kelola brand" description="Buat brand baru beserta satu akun login untuk client." />
+      <PageHeader title="Kelola brand" description="Buat brand baru, dengan akun login baru atau akses dari akun yang sudah ada." />
       <PageBody>
         <section className="rounded-xl border bg-card p-5 md:p-6">
           <h2 className="mb-4 font-semibold text-ink">Brand baru</h2>
-          <CreateBrandForm loginUrl={await loginUrl()} rootDomain={process.env.ROOT_DOMAIN ?? "scail.id"} />
+          <CreateBrandForm
+            loginUrl={await loginUrl()}
+            rootDomain={process.env.ROOT_DOMAIN ?? "scail.id"}
+            accounts={accounts.map((a) => ({ id: a.id, name: a.name, username: a.username, kind: a.platformRole === "OPERATOR" ? "operator" : "brand" }))}
+          />
         </section>
         <section className="overflow-hidden rounded-xl border bg-card">
           <div className="overflow-x-auto">

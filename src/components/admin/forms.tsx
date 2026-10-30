@@ -30,7 +30,9 @@ function Feedback({ state, loginUrl }: { state: AdminState; loginUrl: string }) 
   );
 }
 
-export function CreateBrandForm({ loginUrl, rootDomain }: { loginUrl: string; rootDomain: string }) {
+type ExistingAccount = { id: string; name: string; username: string; kind: "operator" | "brand" };
+
+export function CreateBrandForm({ loginUrl, rootDomain, accounts }: { loginUrl: string; rootDomain: string; accounts: ExistingAccount[] }) {
   const [state, action, pending] = useActionState<AdminState, FormData>(createBrandAction, undefined);
   const [slug, setSlug] = useState("");
   return (
@@ -64,13 +66,28 @@ export function CreateBrandForm({ loginUrl, rootDomain }: { loginUrl: string; ro
           <Input id="defaultWa" name="defaultWa" placeholder="0812xxxxxxx" inputMode="tel" />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="username">Username akun brand</Label>
-          <Input id="username" name="username" placeholder="niera" autoCapitalize="none" spellCheck={false} required />
+          <Label htmlFor="username">Username akun baru (opsional)</Label>
+          <Input id="username" name="username" placeholder="kosongkan kalau tidak perlu akun baru" autoCapitalize="none" spellCheck={false} />
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">Satu brand mendapat satu akun. Password sementara dibuat otomatis dan wajib diganti saat login pertama.</p>
+      <p className="text-xs text-muted-foreground">Kalau diisi, dibuat akun login baru untuk brand ini. Password sementara dibuat otomatis dan wajib diganti saat login pertama.</p>
+      {accounts.length ? (
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Beri akses ke akun yang sudah ada (opsional)</legend>
+          <div className="flex flex-wrap gap-2">
+            {accounts.map((a) => (
+              <label key={a.id} className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm">
+                <input type="checkbox" name="accountIds" value={a.id} />
+                {a.name} <span className="font-mono text-xs text-muted-foreground">{a.username}</span>
+                <span className="text-xs text-muted-foreground">· {a.kind === "operator" ? "Operator" : "Akun brand"}</span>
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Super Admin selalu bisa membuka semua brand, jadi tidak perlu dicentang.</p>
+        </fieldset>
+      ) : null}
       <Feedback state={state} loginUrl={loginUrl} />
-      <Button type="submit" disabled={pending}>{pending ? "Membuat…" : "Buat brand & akun"}</Button>
+      <Button type="submit" disabled={pending}>{pending ? "Membuat…" : "Buat brand"}</Button>
     </form>
   );
 }
