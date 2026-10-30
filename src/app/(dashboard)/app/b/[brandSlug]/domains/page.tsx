@@ -12,6 +12,10 @@ export default async function DomainsPage({ params }: PageProps<"/app/b/[brandSl
     prisma.domain.findMany({ where: { brandId: brand.id }, orderBy: { createdAt: "asc" } }),
     prisma.page.findMany({ where: { brandId: brand.id, status: { not: "ARCHIVED" } }, orderBy: { title: "asc" }, select: { id: true, title: true, slug: true } }),
   ]);
+  // Same rule as primaryDomain(): the marked one, else the oldest active domain.
+  const active = domains.filter((d) => d.status === "ACTIVE");
+  const activeCount = active.length;
+  const primaryId = (active.find((d) => d.isPrimary) ?? [...active].sort((a, b) => (a.activatedAt?.getTime() ?? 0) - (b.activatedAt?.getTime() ?? 0))[0])?.id;
   // Records are only needed while the user reviews them.
   const records = Object.fromEntries(
     await Promise.all(
@@ -28,14 +32,19 @@ export default async function DomainsPage({ params }: PageProps<"/app/b/[brandSl
           (domain utama atau subdomain) dengan mengganti nameserver, atau subdomain lewat satu record CNAME.
         </p>
       </div>
-      {domains.length === 0 ? (
+      {domains.length < 5 ? (
         <section className="rounded-xl border bg-card p-5 md:p-6">
-          <h2 className="mb-4 font-semibold text-ink">Hubungkan domain</h2>
+          <h2 className="mb-4 font-semibold text-ink">{domains.length ? "Tambah domain lain" : "Hubungkan domain"}</h2>
           <AddDomainForm brandId={brand.id} pages={pages} saasEnabled={process.env.SAAS_ENABLED === "true"} />
         </section>
       ) : (
-        <p className="text-sm text-muted-foreground">Satu brand memakai satu domain. Lepas domain di bawah kalau mau menggantinya.</p>
+        <p className="text-sm text-muted-foreground">Sudah 5 domain, batas per brand. Lepas domain yang tidak dipakai kalau mau menambah.</p>
       )}
+      {activeCount > 1 ? (
+        <p className="text-sm text-muted-foreground">
+          Semua domain menampilkan halaman yang sama. Mesin pencari diarahkan ke <span className="font-medium text-ink">alamat utama</span> supaya domain-domain ini tidak dianggap konten duplikat.
+        </p>
+      ) : null}
       {domains.map((d) => (
         <DomainCard
           key={d.id}
@@ -51,6 +60,7 @@ export default async function DomainsPage({ params }: PageProps<"/app/b/[brandSl
             dnsInstructions: d.dnsInstructions as { type: string; name: string; value: string; note: string }[],
             lastCheckedAt: d.lastCheckedAt?.toISOString() ?? null,
             lastError: d.lastError,
+            primary: d.id === primaryId,
           }}
           records={records[d.id] ?? []}
           pages={pages}

@@ -363,6 +363,8 @@ model Domain {
   /// NS currently published at the registrar (last check), for display.
   currentNs     String[]     @default([])
   homePageId    String?
+  /// Canonical host for SEO when a brand has several domains (else the oldest active one).
+  isPrimary     Boolean      @default(false)
   lastError     String?
   lastCheckedAt DateTime?
   activatedAt   DateTime?

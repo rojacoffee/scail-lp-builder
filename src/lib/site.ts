@@ -11,7 +11,7 @@ import { brandPageUrl } from "@/lib/hosts";
 import { pixelHeadHtml } from "@/lib/tracking";
 import { pagePixels } from "@/lib/capi";
 import { purgeHosts } from "@/lib/cloudflare";
-import { resolveCustomHost } from "@/lib/domains";
+import { primaryDomain, resolveCustomHost } from "@/lib/domains";
 import { escapeHtml, renderToHtml, styleToString } from "@/lib/html";
 
 // Published pages are rendered to a full HTML string (no React runtime on the
@@ -93,6 +93,14 @@ export async function renderPublishedPage(site: string, path: string[], forcePag
   return entry;
 }
 
+async function slugOfPage(id: string | null): Promise<string | null> {
+  return id ? ((await prisma.page.findUnique({ where: { id }, select: { slug: true } }))?.slug ?? null) : null;
+}
+
+async function isPageSlug(brandId: string, pageId: string | null, slug: string | null): Promise<boolean> {
+  return !!pageId && !!slug && !!(await prisma.page.findFirst({ where: { id: pageId, brandId, slug }, select: { id: true } }));
+}
+
 async function buildPage(
   brandSlug: string,
   path: string[],
@@ -144,9 +152,16 @@ async function buildPage(
 
   const title = root.title || page.title;
   const homeId = customHost ? customHost.homePageId ?? brand.homePageId : brand.homePageId;
-  // A/B variants are served at the entry URL, so that URL is canonical.
-  const entrySlug = forcePageId ? (path.length === 0 ? null : path[0]) : page.id === homeId ? null : page.slug;
-  const canonical = customHost ? `https://${customHost.hostname}/${entrySlug ?? ""}` : brandPageUrl(brand.slug, entrySlug);
+  // A/B variants are served at the entry URL, so the entry page is the canonical one.
+  const entryPageId = forcePageId ? (path.length === 0 ? homeId : null) : page.id;
+  const entrySlug = forcePageId ? path[0] ?? null : page.slug;
+  // One canonical address per page across all of the brand's hosts: the primary
+  // custom domain when there is one, so several domains do not compete in search.
+  const primary = await primaryDomain(brand.id);
+  const canonicalHome = primary ? primary.homePageId ?? brand.homePageId : homeId;
+  const atHome = entryPageId != null ? entryPageId === canonicalHome : await isPageSlug(brand.id, canonicalHome, entrySlug);
+  const canonicalSlug = atHome ? null : entrySlug ?? (await slugOfPage(entryPageId));
+  const canonical = primary ? `https://${primary.hostname}/${canonicalSlug ?? ""}` : brandPageUrl(brand.slug, canonicalSlug);
   // Origin comes from configuration, never from request headers, because the HTML is cached.
   const origin = new URL(canonical).origin;
   const font = googleFontHref(root.font);

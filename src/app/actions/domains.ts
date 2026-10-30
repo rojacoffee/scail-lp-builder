@@ -90,6 +90,19 @@ export async function setDomainHomeAction(domainId: string, homePageId: string):
   revalidatePath(`/app/b/${r.domain.brand.slug}/domains`);
 }
 
+/** Make this domain the brand's canonical address for search engines. */
+export async function setPrimaryDomainAction(domainId: string): Promise<void> {
+  const r = await domainAccess(domainId);
+  if (!r || r.domain.status !== "ACTIVE") return;
+  await prisma.$transaction([
+    prisma.domain.updateMany({ where: { brandId: r.domain.brandId }, data: { isPrimary: false } }),
+    prisma.domain.update({ where: { id: domainId }, data: { isPrimary: true } }),
+  ]);
+  invalidateBrandCache(r.domain.brand.slug);
+  await writeAuditLog({ userId: r.user.id, brandId: r.domain.brandId, action: "domain.set_primary", targetType: "domain", targetId: domainId, meta: { hostname: r.domain.hostname } });
+  revalidatePath(`/app/b/${r.domain.brand.slug}/domains`);
+}
+
 export async function removeDomainAction(domainId: string): Promise<DomainState> {
   const r = await domainAccess(domainId);
   if (!r) return { error: "Tidak diizinkan." };

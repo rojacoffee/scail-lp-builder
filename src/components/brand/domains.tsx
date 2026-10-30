@@ -9,6 +9,7 @@ import {
   confirmDomainAction,
   removeDomainAction,
   setDomainHomeAction,
+  setPrimaryDomainAction,
   type DomainState,
 } from "@/app/actions/domains";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +32,8 @@ type D = {
   homePageId: string | null;
   lastCheckedAt: string | null;
   lastError: string | null;
+  /** The brand's canonical domain for search engines (only meaningful when active). */
+  primary: boolean;
 };
 
 const STATUS: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
@@ -151,6 +154,7 @@ export function DomainCard({ domain, records, pages }: { domain: D; records: Rec
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-base font-semibold text-ink">{domain.hostname}</span>
             <Badge variant={status.variant}>{status.label}</Badge>
+            {domain.status === "ACTIVE" && domain.primary ? <Badge variant="outline">Alamat utama</Badge> : null}
           </div>
           <p className="text-xs text-muted-foreground">
             {domain.kind === "SAAS" ? "Mode CNAME" : "Mode nameserver"}
@@ -158,6 +162,17 @@ export function DomainCard({ domain, records, pages }: { domain: D; records: Rec
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {domain.status === "ACTIVE" && !domain.primary ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              title="Domain lain tetap bisa dibuka, tapi mesin pencari diarahkan ke alamat utama"
+              onClick={() => start(() => setPrimaryDomainAction(domain.id))}
+            >
+              Jadikan alamat utama
+            </Button>
+          ) : null}
           {domain.status === "ACTIVE" ? (
             <Button asChild size="sm" variant="outline">
               <a href={`https://${domain.hostname}/`} target="_blank" rel="noopener">
