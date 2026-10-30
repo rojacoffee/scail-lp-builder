@@ -2,7 +2,7 @@
 // same code renders inside the Puck editor and to static HTML for published
 // pages (src/blocks/render.tsx). Interactivity lives in public/lpb/runtime.js.
 import type { CSSProperties, ReactNode } from "react";
-import { actionAttrs, productImageLabel, type ButtonAction } from "./action";
+import { actionAttrs, galleryItemLabel, productImageLabel, type ButtonAction } from "./action";
 import { BUTTON_ICONS, brandLogoSrc, type IconStyle } from "./icons";
 import { isImage, safeUrl, srcSet, type ImageValue } from "./media";
 
@@ -385,6 +385,64 @@ export function LogoStripBlock(p: LogoStripProps, ctx: RenderCtx) {
             <div key={i}>{img}</div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Gallery */
+
+export type GalleryItem = { image: ImageValue | null; alt: string; action: Partial<ButtonAction> };
+
+export type GalleryProps = Spacing & {
+  /** carousel: cards side by side with the next one peeking; slideshow: one at a time with dots. */
+  mode: "carousel" | "slideshow";
+  items: GalleryItem[];
+  /** Card width in percent of the block (carousel). */
+  cardWidth: number;
+  gap: number;
+  radius: number;
+  /** Seconds between automatic slides (slideshow); 0 = off. */
+  autoplay: number;
+  dots: boolean;
+  dotColor: string;
+  anchor: string;
+};
+
+export function GalleryBlock(p: GalleryProps, ctx: RenderCtx) {
+  const slideshow = p.mode === "slideshow";
+  const items = p.items ?? [];
+  const width = slideshow ? 100 : Math.min(100, Math.max(40, Number(p.cardWidth) || 85));
+  return (
+    <div className="lpb-block" id={p.anchor || undefined} style={boxStyle(p)}>
+      <div
+        className={`lpb-gal${slideshow ? " lpb-gal-show" : ""}`}
+        data-lpb-gal={slideshow && Number(p.autoplay) > 0 ? String(Math.round(Number(p.autoplay) * 1000)) : "0"}
+        style={{ "--lpb-gal-w": `${width}%`, "--lpb-gal-gap": `${p.gap ?? 12}px`, "--lpb-gal-r": `${p.radius ?? 0}px`, "--lpb-dot": p.dotColor || "#111" } as CSSProperties}
+      >
+        <div className="lpb-gal-track">
+          {items.length === 0 && ctx.isEditing ? <div className="lpb-img-ph lpb-gal-item">Tambahkan gambar di panel kanan.</div> : null}
+          {items.map((item, i) => {
+            const img = <Img image={item.image} alt={item.alt} sizes={`(max-width: 480px) ${width}vw, ${Math.round(4.8 * width)}px`} editing={ctx.isEditing} />;
+            const attrs = actionAttrs(item.action, galleryItemLabel(item.alt, i), ctx.defaultWa);
+            return attrs.href ? (
+              <a key={i} className="lpb-gal-item" {...attrs}>
+                {img}
+              </a>
+            ) : (
+              <div key={i} className="lpb-gal-item">
+                {img}
+              </div>
+            );
+          })}
+        </div>
+        {p.dots && items.length > 1 ? (
+          <div className="lpb-gal-dots" aria-hidden="true">
+            {items.map((_, i) => (
+              <span key={i} className={i === 0 ? "is-on" : undefined} />
+            ))}
+          </div>
+        ) : null}
       </div>
     </div>
   );

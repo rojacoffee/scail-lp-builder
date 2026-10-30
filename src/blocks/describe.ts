@@ -11,6 +11,7 @@ const TYPE_LABEL: Record<string, string> = {
   Text: "Paragraf",
   Spacer: "Spasi",
   LogoStrip: "Deretan logo",
+  Gallery: "Galeri",
   Video: "Video",
   Countdown: "Hitung mundur",
   StickyCta: "Tombol melayang",
@@ -31,6 +32,7 @@ export function describeBlock(b: BlockData): string {
     : b.type === "Button" || b.type === "StickyCta" ? clip(p.label)
     : b.type === "ButtonStack" ? `${((p.buttons as unknown[]) ?? []).length} tombol`
     : b.type === "ProductGrid" ? `${((p.products as unknown[]) ?? []).length} produk`
+    : b.type === "Gallery" ? `${((p.items as unknown[]) ?? []).length} gambar`
     : b.type === "Heading" || b.type === "Text" ? clip(p.text)
     : b.type === "LeadForm" ? clip(p.title)
     : "";

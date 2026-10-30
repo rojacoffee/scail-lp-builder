@@ -4,6 +4,7 @@
 // the shared block functions in registry.tsx.
 import type { Config, Fields } from "@puckeditor/core";
 import type { RenderCtx } from "./components";
+import { DEFAULT_ACTION } from "./action";
 import { BLOCK_DEFAULTS, buttonItemDefault, productDefault } from "./defaults";
 import { actionField, colorField, imageField } from "./fields";
 import { ICON_OPTIONS } from "./icons";
@@ -55,7 +56,7 @@ function block(type: string) {
 
 export const puckConfig: Config = {
   categories: {
-    media: { title: "Gambar & Video", components: ["Image", "Video", "LogoStrip"] },
+    media: { title: "Gambar & Video", components: ["Image", "Gallery", "Video", "LogoStrip"] },
     buttons: { title: "Tombol & form", components: ["Button", "ButtonStack", "StickyCta", "LeadForm"] },
     products: { title: "Produk", components: ["ProductGrid"] },
     text: { title: "Teks", components: ["Heading", "Text", "Countdown"] },
@@ -199,6 +200,45 @@ export const puckConfig: Config = {
       },
       defaultProps: BLOCK_DEFAULTS.Spacer,
       render: block("Spacer"),
+    },
+    Gallery: {
+      label: "Galeri / Slider",
+      fields: {
+        mode: {
+          type: "radio",
+          label: "Gaya",
+          options: [opt("carousel", "Geser (kartu berjajar)"), opt("slideshow", "Slideshow (satu-satu)")],
+        },
+        items: {
+          type: "array",
+          label: "Gambar",
+          arrayFields: {
+            image: imageField("Gambar"),
+            alt: { type: "text", label: "Nama gambar (alt & label analytics)" },
+            action: actionField("Aksi saat gambar diklik"),
+          },
+          defaultItemProps: { image: null, alt: "", action: { ...DEFAULT_ACTION, type: "none" } },
+          getItemSummary: (item: any, i?: number) => item.alt || `Gambar ${(i ?? 0) + 1}`,
+        },
+        cardWidth: { type: "number", label: "Lebar kartu (% , 85 = kartu berikutnya terlihat)", min: 40, max: 100 },
+        gap: { type: "number", label: "Jarak antar gambar (px)", min: 0, max: 40 },
+        radius: { type: "number", label: "Sudut melengkung (px)", min: 0, max: 40 },
+        autoplay: { type: "number", label: "Geser otomatis tiap … detik (0 = mati)", min: 0, max: 30 },
+        dots: { type: "radio", label: "Titik penanda", options: [opt(true as any, "Tampil"), opt(false as any, "Sembunyi")] },
+        dotColor: colorField("Warna titik"),
+        ...spacingFields,
+        ...anchorField,
+      },
+      resolveFields: (data, { fields }) => {
+        const rest = { ...(fields as any) };
+        // Each mode only shows the settings it uses.
+        if (data.props.mode === "slideshow") delete rest.cardWidth;
+        else delete rest.autoplay;
+        if (!data.props.dots) delete rest.dotColor;
+        return rest;
+      },
+      defaultProps: BLOCK_DEFAULTS.Gallery,
+      render: block("Gallery"),
     },
     LogoStrip: {
       label: "Deretan logo",

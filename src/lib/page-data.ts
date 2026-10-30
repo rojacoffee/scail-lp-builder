@@ -1,6 +1,6 @@
 // Validation and inspection of Puck page data before it is stored or published.
 import { z } from "zod";
-import { actionHasEvent, actionHref, META_TO_TIKTOK, productImageLabel, withActionDefaults, type MetaEvent } from "@/blocks/action";
+import { actionHasEvent, actionHref, galleryItemLabel, META_TO_TIKTOK, productImageLabel, withActionDefaults, type MetaEvent } from "@/blocks/action";
 import { BLOCK_RENDERS, SLOT_PROPS } from "@/blocks/registry";
 import { BLOCK_DEFAULTS } from "@/blocks/defaults";
 import { DEFAULT_ROOT } from "@/blocks/root";
@@ -149,6 +149,10 @@ export function trackingIssues(data: PageData, brandHasPixel: boolean): Tracking
       case "Image":
         if (p.clickable) check(id, block.type, String(p.alt || "Gambar"), p.action);
         break;
+      case "Gallery":
+        for (const [i, item] of ((p.items as Record<string, unknown>[] | undefined) ?? []).entries())
+          check(id, block.type, galleryItemLabel(item.alt as string, i), item.action ?? { type: "none" });
+        break;
       case "LeadForm":
         if (brandHasPixel && !p.metaEvent) issues.push({ blockId: id, blockType: block.type, label: String(p.title || "Form"), problem: "Form belum mengirim event pixel" });
         if (p.after === "redirect" && !String(p.redirectUrl ?? "").trim())
@@ -206,6 +210,10 @@ export function clickInventory(data: PageData, brandHasPixel: boolean, defaultWa
         break;
       case "Image":
         if (p.clickable) add(id, block.type, String(p.alt || "Gambar"), p.action);
+        break;
+      case "Gallery":
+        for (const [i, item] of ((p.items as Record<string, unknown>[] | undefined) ?? []).entries())
+          add(id, block.type, galleryItemLabel(item.alt as string, i), item.action ?? { type: "none" });
         break;
       case "LeadForm": {
         const ev = (p.metaEvent as string) || null;
@@ -278,6 +286,10 @@ export function ctaEventFromPage(data: PageData, blockId: string, label: string)
       }
       case "Image":
         if (p.clickable) consider(p.action, String(p.alt || "gambar"));
+        break;
+      case "Gallery":
+        for (const [i, item] of ((p.items as Record<string, unknown>[] | undefined) ?? []).entries())
+          consider(item.action ?? { type: "none" }, galleryItemLabel(item.alt as string, i), String(item.alt ?? ""));
         break;
     }
   });

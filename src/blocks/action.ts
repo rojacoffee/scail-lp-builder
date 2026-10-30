@@ -166,6 +166,11 @@ export function productImageLabel(action: Partial<ButtonAction> | undefined, nam
   return `Gambar: ${action?.trackingLabel || name || "produk"}`.slice(0, 80);
 }
 
+/** Analytics label of a gallery image, shared with the server-side event lookup. */
+export function galleryItemLabel(alt: string | undefined, index: number): string {
+  return alt || `Gambar ${index + 1}`;
+}
+
 /** Props to spread on the clickable element. */
 export function actionAttrs(
   rawAction: Partial<ButtonAction> | undefined,

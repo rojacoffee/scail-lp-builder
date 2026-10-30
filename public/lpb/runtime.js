@@ -393,6 +393,73 @@
     setInterval(tick, 1000);
   }
 
+  // Galleries: dots follow the swipe, a dot jumps to its image, and slideshows
+  // advance on their own (data-lpb-gal = ms) until the visitor touches them.
+  document.querySelectorAll(".lpb-gal").forEach(function (gal) {
+    var track = gal.querySelector(".lpb-gal-track");
+    var items = track ? track.querySelectorAll(".lpb-gal-item") : [];
+    if (!track || items.length < 2) return;
+    var dots = gal.querySelectorAll(".lpb-gal-dots span");
+    var every = parseInt(gal.getAttribute("data-lpb-gal") || "0", 10);
+    var current = 0;
+    var resumeAt = 0;
+    // Any touch pauses the slideshow for two intervals.
+    var hold = function () {
+      resumeAt = Date.now() + every * 2;
+    };
+    var offset = function (i) {
+      return items[i].offsetLeft - items[0].offsetLeft;
+    };
+    var go = function (i) {
+      track.scrollTo({ left: offset(i), behavior: "smooth" });
+    };
+    var sync = function () {
+      var x = track.scrollLeft;
+      var i = 0;
+      if (x >= track.scrollWidth - track.clientWidth - 2) i = items.length - 1;
+      else
+        for (var k = 1; k < items.length; k++) if (Math.abs(offset(k) - x) < Math.abs(offset(i) - x)) i = k;
+      current = i;
+      dots.forEach(function (d, k) {
+        d.classList.toggle("is-on", k === i);
+      });
+    };
+    var queued = false;
+    track.addEventListener(
+      "scroll",
+      function () {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(function () {
+          queued = false;
+          sync();
+        });
+      },
+      { passive: true }
+    );
+    dots.forEach(function (d, k) {
+      d.addEventListener("click", function () {
+        hold();
+        go(k);
+      });
+    });
+
+    if (!(every > 0)) return;
+    var visible = false;
+    ["touchstart", "pointerdown", "wheel"].forEach(function (t) {
+      track.addEventListener(t, hold, { passive: true });
+    });
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (entries) {
+        visible = entries[0].isIntersecting;
+      }, { threshold: 0.4 }).observe(gal);
+    } else visible = true;
+    setInterval(function () {
+      if (!visible || document.hidden || Date.now() < resumeAt) return;
+      go((current + 1) % items.length);
+    }, every);
+  });
+
   // Sticky CTA: show after the visitor scrolls past N% of the page.
   var stickies = document.querySelectorAll("[data-lpb-sticky]");
   if (stickies.length) {

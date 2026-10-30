@@ -42,6 +42,11 @@ function blockFacts(b: BlockData) {
         button_label: clip((p.button as Record<string, unknown> | undefined)?.label, 40),
         products: ((p.products as Record<string, unknown>[]) ?? []).slice(0, 12).map((x, i) => ({ index: i, name: clip(x.name, 60), price: clip(x.price, 30), has_image: !!(x.image as { src?: string } | null)?.src, action: actionSummary(x.action) })),
       };
+    case "Gallery":
+      return {
+        mode: p.mode === "slideshow" ? "slideshow" : "carousel",
+        images: ((p.items as Record<string, unknown>[]) ?? []).slice(0, 12).map((x, i) => ({ index: i, alt: clip(x.alt, 60), has_image: !!(x.image as { src?: string } | null)?.src, action: actionSummary(x.action) })),
+      };
     case "Heading":
     case "Text":
       return { text: clip(p.text, 220) };
