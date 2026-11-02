@@ -15,7 +15,7 @@ const MAX_DOMAINS_PER_BRAND = 5;
 
 export type ZoneRecord = { id: string; type: string; name: string; content: string; proxied: boolean; priority?: number };
 
-export function normalizeHostname(input: string): { hostname: string; zoneName: string } | { error: string } {
+export function normalizeHostname(input: string, opts: { allowWww?: boolean } = {}): { hostname: string; zoneName: string } | { error: string } {
   let raw = input.trim().toLowerCase();
   if (!raw) return { error: "Domain wajib diisi." };
   if (!/^[a-z]+:\/\//.test(raw)) raw = `https://${raw}`;
@@ -30,8 +30,10 @@ export function normalizeHostname(input: string): { hostname: string; zoneName: 
   const root = (process.env.ROOT_DOMAIN ?? "scail.id").toLowerCase();
   if (p.domain === root) return { error: `Subdomain ${root} sudah otomatis tersedia, tidak perlu ditambahkan.` };
   if (host.length > 200) return { error: "Domain terlalu panjang." };
-  // www follows the apex automatically (proxy.ts redirects www.<domain> to <domain>).
-  if (host.startsWith("www.")) return { error: `Tambahkan ${host.slice(4)} saja. Versi www otomatis diarahkan ke sana.` };
+  // Nameserver mode: www follows the apex automatically (edge rule, plus the
+  // fallback in the site-render route). CNAME mode may register www.<domain>
+  // itself, since the apex usually stays with the brand's old site.
+  if (host.startsWith("www.") && !opts.allowWww) return { error: `Tambahkan ${host.slice(4)} saja. Versi www otomatis diarahkan ke sana.` };
   return { hostname: host, zoneName: p.domain };
 }
 
@@ -344,10 +346,10 @@ function instructionsFor(hostname: string, token: string, h: CfCustomHostname | 
 
 export async function addSaasDomain(brandId: string, input: string, homePageId: string | null) {
   if (!cloudflareConfigured()) return { error: "Integrasi Cloudflare belum dikonfigurasi." };
-  const n = normalizeHostname(input);
+  const n = normalizeHostname(input, { allowWww: true });
   if ("error" in n) return n;
   if (n.hostname === n.zoneName) {
-    return { error: "Mode CNAME hanya untuk subdomain (mis. promo.nierastudio.id). Untuk domain utama, pakai mode Nameserver." };
+    return { error: "Mode CNAME hanya untuk subdomain (mis. promo.nierastudio.id atau www.nierastudio.id). Untuk domain utama, pakai mode Nameserver." };
   }
   if (await prisma.domain.findUnique({ where: { hostname: n.hostname } })) return { error: "Domain ini sudah terdaftar." };
   const count = await prisma.domain.count({ where: { brandId, status: { not: "REMOVED" } } });

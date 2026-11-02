@@ -1,4 +1,5 @@
 import { renderPublishedPage, resolveSite } from "@/lib/site";
+import { resolveCustomHost } from "@/lib/domains";
 import { prisma } from "@/lib/prisma";
 import { experimentCookie, experimentResult, pickVariant, runningExperiments } from "@/lib/experiments";
 import { readSubmission, submitLead } from "@/lib/leads";
@@ -44,6 +45,16 @@ export async function GET(req: Request, ctx: RouteContext<"/site-render/[brand]/
   }
 
   const site = brand.toLowerCase();
+  // www.<domain> that is not registered itself follows its apex (nameserver
+  // mode; the zone's edge redirect rule normally answers before this).
+  if (site.startsWith("www.") && !(await resolveCustomHost(site)) && (await resolveCustomHost(site.slice(4)))) {
+    // req.url carries the rewritten /site-render path; rebuild the visitor's path from the segments.
+    const rest = (path ?? []).join("/");
+    return new Response(null, {
+      status: 301,
+      headers: { Location: `https://${site.slice(4)}/${rest}${new URL(req.url).search}`, "Cache-Control": "public, max-age=3600" },
+    });
+  }
   const variant = await experimentVariant(req, site, segments);
   const rendered = await renderPublishedPage(site, segments, variant?.pageId);
   const { status } = rendered;

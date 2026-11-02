@@ -44,18 +44,15 @@ export function proxy(request: NextRequest) {
     return new NextResponse("Not found", { status: 404 });
   }
 
-  // Custom domains: www.<domain> goes to the apex, and plain http to https. The
-  // zones live in the brand's own Cloudflare zone, where our token cannot turn on
-  // "Always Use HTTPS", so the redirect happens here (Cloudflare sets the proto header).
-  if (target.kind === "custom") {
-    const www = target.hostname.startsWith("www.");
-    if (www || request.headers.get("x-forwarded-proto") === "http") {
-      const url = request.nextUrl.clone();
-      url.protocol = "https:";
-      url.host = www ? target.hostname.slice(4) : target.hostname;
-      url.port = "";
-      return NextResponse.redirect(url, 301);
-    }
+  // Custom domains: plain http goes to https (Cloudflare sets the proto header).
+  // The www.<domain> → <domain> fallback needs the domain list, so it lives in
+  // the site-render route: in CNAME mode www.<domain> can be a site of its own.
+  if (target.kind === "custom" && request.headers.get("x-forwarded-proto") === "http") {
+    const url = request.nextUrl.clone();
+    url.protocol = "https:";
+    url.host = target.hostname;
+    url.port = "";
+    return NextResponse.redirect(url, 301);
   }
 
   // Custom domains (PRD §4.8) pass the hostname; the route resolves it to a brand.

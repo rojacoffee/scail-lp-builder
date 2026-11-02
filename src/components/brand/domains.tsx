@@ -60,7 +60,7 @@ export function AddDomainForm({ brandId, pages, saasEnabled }: { brandId: string
         {(
           [
             ["ns", "Ganti nameserver", "Untuk domain utama atau subdomain. DNS domain pindah ke Cloudflare Scail (record lama disalin)."],
-            ["cname", saasEnabled ? "Tambah CNAME" : "Tambah CNAME (segera)", "Khusus subdomain. DNS tetap di provider lama, cukup tambah satu record."],
+            ["cname", saasEnabled ? "Tambah CNAME" : "Tambah CNAME (segera)", "Khusus subdomain, termasuk www. DNS tetap di provider lama, cukup tambah dua record."],
           ] as const
         ).map(([value, title, desc]) => (
           <button
@@ -86,7 +86,7 @@ export function AddDomainForm({ brandId, pages, saasEnabled }: { brandId: string
           <Input
             id="hostname"
             name="hostname"
-            placeholder={mode === "ns" ? "nierastudio.id atau promo.nierastudio.id" : "promo.nierastudio.id"}
+            placeholder={mode === "ns" ? "nierastudio.id atau promo.nierastudio.id" : "promo.nierastudio.id atau www.nierastudio.id"}
             autoCapitalize="none"
             spellCheck={false}
             required

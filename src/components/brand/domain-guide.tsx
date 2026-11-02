@@ -28,7 +28,8 @@ export function DomainGuide({ mode }: { mode: "ns" | "cname" }) {
         <p className="text-sm font-medium text-ink">Panduan mode CNAME (khusus subdomain, DNS tetap di provider lama)</p>
         <ol className="space-y-4">
           <Step n={1} title="Tentukan subdomain">
-            Misalnya <span className="font-mono">promo.nierastudio.id</span>. Domain utama dan email tidak berubah sama sekali.
+            Misalnya <span className="font-mono">promo.nierastudio.id</span> atau <span className="font-mono">www.nierastudio.id</span>. Domain utama dan email
+            tidak berubah sama sekali.
           </Step>
           <Step n={2} title="Masukkan subdomain di form ini">
             Sistem menampilkan dua record: satu <span className="font-mono">CNAME</span> ke <span className="font-mono">connect.scail.id</span> dan satu{" "}
