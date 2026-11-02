@@ -1,5 +1,5 @@
 import "server-only";
-import { resolveNs, resolveTxt } from "node:dns/promises";
+import { resolveCname, resolveNs, resolveTxt } from "node:dns/promises";
 import { randomBytes } from "node:crypto";
 import { parse } from "tldts";
 import { prisma } from "@/lib/prisma";
@@ -403,7 +403,8 @@ export async function checkSaasDomain(domainId: string) {
   const cfActive = h.status === "active" && h.ssl?.status === "active";
   const active = cfActive && txtOk;
   const problems = [
-    ...(h.verification_errors ?? []),
+    // Cloudflare's wording for the normal "records not added yet" state.
+    ...(h.verification_errors ?? []).map((e) => (/does not CNAME to this zone/i.test(e) ? `Record CNAME ${domain.hostname} belum mengarah ke ${SAAS_TARGET}.` : e)),
     ...(cfActive && !txtOk ? [`Record TXT ${verifyName(domain.hostname)} belum terbaca.`] : []),
   ];
   const updated = await prisma.domain.update({
@@ -430,6 +431,62 @@ export async function removeSaasDomain(domainId: string) {
   invalidateHostCache();
   await syncSaasCacheRule();
   return { ok: true };
+}
+
+/* ------------------------------------------------ auto-check for CNAME mode */
+
+// Once the brand's CNAME resolves, visitors reach us before anyone clicks
+// "Cek status"; until the domain is ACTIVE they would see the 404 page. A light
+// poll closes that gap. It only reads (Cloudflare status + one TXT lookup), the
+// same as the button. Between full checks it does one local CNAME lookup, so a
+// record added days later is picked up within one tick. Nameserver domains stay
+// manual: Cloudflare limits zone activation checks on its own.
+const MINUTE_MS = 60_000;
+export const SAAS_POLL_MS = 2 * MINUTE_MS;
+const SAAS_FAST_FOR_MS = 60 * MINUTE_MS;
+const SAAS_SLOW_EVERY_MS = 10 * MINUTE_MS;
+const SAAS_GIVE_UP_MS = 7 * 24 * 60 * MINUTE_MS;
+export const SAAS_GAVE_UP_MESSAGE = "Record belum terpasang setelah 7 hari, pengecekan otomatis berhenti. Cek record di DNS, lalu klik Cek status, atau lepas dan tambah ulang.";
+
+/** What the poll does with one pending CNAME domain right now. */
+export function saasCheckDue(d: { createdAt: Date; lastCheckedAt: Date | null }, now = Date.now()): "check" | "wait" | "give-up" {
+  const age = now - d.createdAt.getTime();
+  if (age > SAAS_GIVE_UP_MS) return "give-up";
+  if (age < SAAS_FAST_FOR_MS || !d.lastCheckedAt) return "check";
+  // Small slack so a 2-minute tick never just misses the 10-minute mark.
+  return now - d.lastCheckedAt.getTime() >= SAAS_SLOW_EVERY_MS - 30_000 ? "check" : "wait";
+}
+
+async function cnameInPlace(hostname: string): Promise<boolean> {
+  try {
+    return (await resolveCname(hostname)).some((t) => t.toLowerCase().replace(/\.$/, "") === SAAS_TARGET);
+  } catch {
+    return false;
+  }
+}
+
+let polling = false;
+export async function autoCheckSaasDomains(): Promise<void> {
+  if (polling || process.env.SAAS_ENABLED !== "true" || !cloudflareConfigured()) return;
+  polling = true;
+  try {
+    const pending = await prisma.domain.findMany({
+      where: { kind: "SAAS", status: "PENDING_DNS" },
+      select: { id: true, hostname: true, createdAt: true, lastCheckedAt: true, lastError: true },
+    });
+    for (const d of pending) {
+      const due = saasCheckDue(d);
+      if (due === "give-up") {
+        if (d.lastError !== SAAS_GAVE_UP_MESSAGE) await prisma.domain.update({ where: { id: d.id }, data: { lastError: SAAS_GAVE_UP_MESSAGE } });
+        continue;
+      }
+      if (due === "wait" && !(await cnameInPlace(d.hostname))) continue;
+      const r = await checkSaasDomain(d.id);
+      if ("domain" in r && r.domain?.status === "ACTIVE") console.log(`domain auto-check: ${d.hostname} is active`);
+    }
+  } finally {
+    polling = false;
+  }
 }
 
 /** One cache rule on scail.id covers brand subdomains and every SaaS custom hostname. */

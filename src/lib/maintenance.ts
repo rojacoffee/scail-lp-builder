@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { ensureAnalytics } from "@/lib/analytics/store";
 import { invalidateBrandCache } from "@/lib/site";
+import { autoCheckSaasDomains, SAAS_POLL_MS } from "@/lib/domains";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -30,6 +31,11 @@ export async function startMaintenance(): Promise<void> {
     ]);
   await run();
   setInterval(run, DAY_MS).unref?.();
+
+  // Pending CNAME domains go live on their own once the brand's records resolve.
+  const poll = () => autoCheckSaasDomains().catch((e) => console.error("domain auto-check failed", e));
+  void poll();
+  setInterval(poll, SAAS_POLL_MS).unref?.();
 
   // A new deploy may change rendered markup or the runtime URL: refresh edge copies.
   const brands = await prisma.brand.findMany({ where: { active: true }, select: { slug: true } }).catch(() => []);
