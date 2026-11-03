@@ -25,10 +25,14 @@ function boxStyle(s: Partial<Spacing>): CSSProperties {
   };
 }
 
+// Above 480px the page column stays narrow, and most PC screens are 1x, so the browser
+// would pick the 480px file and photos look soft. Ask for twice the width there.
+const desk = (px: number) => `${Math.round(px * 2)}px`;
+
 function Img({
   image,
   alt,
-  sizes = "(max-width: 480px) 100vw, 480px",
+  sizes = `(max-width: 480px) 100vw, ${desk(480)}`,
   className,
   style,
   eager,
@@ -260,7 +264,7 @@ export function ProductGridBlock(p: ProductGridProps, ctx: RenderCtx) {
               alt={item.name}
               editing={ctx.isEditing}
               className="lpb-card-img"
-              sizes={cols === 2 ? "(max-width: 480px) 50vw, 240px" : "(max-width: 480px) 100vw, 480px"}
+              sizes={cols === 2 ? `(max-width: 480px) 50vw, ${desk(240)}` : `(max-width: 480px) 100vw, ${desk(480)}`}
             />
             {item.badge ? (
               <span className="lpb-card-badge" style={{ background: p.badgeBg || "#e03131", color: p.badgeColor || "#fff" }}>
@@ -440,7 +444,7 @@ export function GalleryBlock(p: GalleryProps, ctx: RenderCtx) {
         <div className="lpb-gal-track">
           {items.length === 0 && ctx.isEditing ? <div className="lpb-img-ph lpb-gal-item">Tambahkan gambar di panel kanan.</div> : null}
           {items.map((item, i) => {
-            const img = <Img image={item.image} alt={item.alt} sizes={`(max-width: 480px) ${width}vw, ${Math.round(4.8 * width)}px`} editing={ctx.isEditing} />;
+            const img = <Img image={item.image} alt={item.alt} sizes={`(max-width: 480px) ${width}vw, ${desk(4.8 * width)}`} editing={ctx.isEditing} />;
             const attrs = actionAttrs(item.action, galleryItemLabel(item.alt, i), ctx.defaultWa);
             return attrs.href ? (
               <a key={i} className="lpb-gal-item" {...attrs}>

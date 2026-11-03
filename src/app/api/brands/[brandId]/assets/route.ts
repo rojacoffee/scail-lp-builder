@@ -185,7 +185,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
       const { data, info } = await sharp(input, { ...SHARP_OPTS, animated })
         .rotate()
         .resize({ width: w, withoutEnlargement: true })
-        .webp({ quality: 80, effort: 4 })
+        .webp({ quality: 85, effort: 4 })
         .toBuffer({ resolveWithObject: true });
       const key = `img/${brandId}/${id}-${w}.webp`;
       written.push(key);
