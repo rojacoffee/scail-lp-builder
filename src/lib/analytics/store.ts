@@ -6,7 +6,8 @@ import { prisma } from "@/lib/prisma";
 // Monthly range partitions; a DEFAULT partition catches anything outside them.
 // No IP addresses are stored (PRD NFR-09).
 
-export const EVENT_TYPES = ["pv", "click", "cta", "rage", "dead", "scroll", "view", "lead"] as const;
+/** "vital" = Web Vitals timing from a real visit: label = LCP|INP|CLS|FCP|TTFB, value = ms (CLS × 1000). */
+export const EVENT_TYPES = ["pv", "click", "cta", "rage", "dead", "scroll", "view", "lead", "vital"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 export type EventRow = {

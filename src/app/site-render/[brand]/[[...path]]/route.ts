@@ -1,4 +1,5 @@
-import { renderPublishedPage, resolveSite } from "@/lib/site";
+import { renderDraftPage, renderPublishedPage, resolveSite } from "@/lib/site";
+import { readDraftSpeedToken } from "@/lib/pagespeed";
 import { resolveCustomHost } from "@/lib/domains";
 import { prisma } from "@/lib/prisma";
 import { experimentCookie, experimentResult, pickVariant, runningExperiments } from "@/lib/experiments";
@@ -7,6 +8,7 @@ import { ingestBatch } from "@/lib/analytics/ingest";
 import { clientIp } from "@/lib/request-ip";
 import { escapeHtml } from "@/lib/html";
 import { readBodyLimited } from "@/lib/body";
+import { socialProofFeed } from "@/lib/social-proof-feed";
 
 // Reached only through proxy.ts rewrites from brand hosts ({brand}.scail.id).
 /** If the URL is the entry of a running A/B test, choose (or recall) the visitor's variant. */
@@ -45,6 +47,23 @@ export async function GET(req: Request, ctx: RouteContext<"/site-render/[brand]/
   }
 
   const site = brand.toLowerCase();
+  // Temporary link to a saved draft, for the PageSpeed test (signed, 15 minutes).
+  if (segments.length === 2 && segments[0] === "__lpb-speed") {
+    const pageId = readDraftSpeedToken((path ?? [])[1] ?? "");
+    const resolved = pageId ? await resolveSite(site) : null;
+    const owner = pageId && resolved ? await prisma.page.findFirst({ where: { id: pageId, brand: { slug: resolved.brandSlug } }, select: { id: true } }) : null;
+    if (!owner || !resolved) return new Response("Link tes sudah tidak berlaku", { status: 404, headers: { "Cache-Control": "no-store" } });
+    const draft = await renderDraftPage(resolved.brandSlug, owner.id);
+    return new Response(draft.html, { status: draft.status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex" } });
+  }
+  if (segments.length === 1 && segments[0] === "lpb-sp") {
+    const url = new URL(req.url);
+    const feed = await socialProofFeed(site, url.searchParams.get("p") ?? "", url.searchParams.get("b") ?? "", clientIp(req.headers));
+    return Response.json(feed.body, {
+      status: feed.status,
+      headers: { "Cache-Control": feed.status === 200 ? "public, max-age=60, s-maxage=120" : "no-store", "X-Robots-Tag": "noindex" },
+    });
+  }
   // www.<domain> that is not registered itself follows its apex (nameserver
   // mode; the zone's edge redirect rule normally answers before this).
   if (site.startsWith("www.") && !(await resolveCustomHost(site)) && (await resolveCustomHost(site.slice(4)))) {

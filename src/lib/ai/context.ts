@@ -52,6 +52,10 @@ function blockFacts(b: BlockData) {
       return { text: clip(p.text, 220) };
     case "LeadForm":
       return { title: clip(p.title, 80), fields: ((p.fields as unknown[]) ?? []).length, after_submit: p.after, meta_event: p.metaEvent || null };
+    case "Testimonial":
+      return { layout: p.layout, items: ((p.items as Record<string, unknown>[]) ?? []).slice(0, 12).map((x, i) => ({ index: i, name: clip(x.name, 40), rating: x.rating, text: clip(x.text, 120), has_image: !!(x.image as { src?: string } | null)?.src })) };
+    case "Faq":
+      return { questions: ((p.items as Record<string, unknown>[]) ?? []).slice(0, 15).map((x) => clip(x.q, 100)) };
     case "Countdown":
       return { ends_at: p.endsAt || null };
     default:

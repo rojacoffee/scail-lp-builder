@@ -190,3 +190,26 @@ export async function pageDailyExport(pageId: string, f: AnalyticsFilters) {
     FROM analytics.events WHERE ${where("page_id", pageId, f)}
     GROUP BY 1 ORDER BY 1`;
 }
+
+export type VitalRow = { metric: string; device: "m" | "d"; p75: number; samples: number };
+
+/**
+ * 75th percentile of each Web Vital from real visits (Google's yardstick), phone
+ * vs desktop+tablet. CLS comes back as the real score (stored × 1000).
+ */
+export async function pageVitals(pageId: string, f: AnalyticsFilters): Promise<VitalRow[]> {
+  const rows = await prisma.$queryRaw<{ metric: string; dev: string; p75: number; samples: bigint }[]>`
+    SELECT label AS metric,
+           CASE WHEN device = 'm' THEN 'm' ELSE 'd' END AS dev,
+           percentile_cont(0.75) WITHIN GROUP (ORDER BY value) AS p75,
+           count(*) AS samples
+    FROM analytics.events
+    WHERE ${where("page_id", pageId, { ...f, device: null })} AND type = 'vital' AND value IS NOT NULL
+    GROUP BY 1, 2`;
+  return rows.map((r) => ({
+    metric: r.metric,
+    device: r.dev === "m" ? "m" : "d",
+    p75: r.metric === "CLS" ? Math.round(Number(r.p75)) / 1000 : Math.round(Number(r.p75)),
+    samples: Number(r.samples),
+  }));
+}

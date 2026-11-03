@@ -13,9 +13,9 @@ export type RenderCtx = {
   pageId?: string;
 };
 
-type Spacing = { padY: number; padX: number; bg: string };
+export type Spacing = { padY: number; padX: number; bg: string };
 
-function boxStyle(s: Partial<Spacing>): CSSProperties {
+export function boxStyle(s: Partial<Spacing>): CSSProperties {
   return {
     paddingTop: s.padY ?? 0,
     paddingBottom: s.padY ?? 0,
@@ -29,7 +29,7 @@ function boxStyle(s: Partial<Spacing>): CSSProperties {
 // would pick the 480px file and photos look soft. Ask for twice the width there.
 const desk = (px: number) => `${Math.round(px * 2)}px`;
 
-function Img({
+export function Img({
   image,
   alt,
   sizes = `(max-width: 480px) 100vw, ${desk(480)}`,

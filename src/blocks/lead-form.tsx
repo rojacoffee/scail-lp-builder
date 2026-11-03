@@ -1,7 +1,7 @@
 // Lead form block (PRD FR-13). Renders a plain HTML form that works without
 // JavaScript; public/lpb/runtime.js upgrades it to fetch + pixel Lead event.
 // The server validates submissions against the published block definition.
-import type { CSSProperties } from "react";
+import { Fragment, type CSSProperties } from "react";
 import type { RenderCtx } from "./components";
 
 export type LeadFieldType = "text" | "tel" | "email" | "textarea" | "select" | "city";
@@ -34,6 +34,11 @@ export type LeadFormProps = {
   /** WhatsApp text; {nama}, {wa}, or any field key in braces is replaced. */
   waTemplate: string;
   metaEvent: "Lead" | "CompleteRegistration" | "Contact" | "";
+  /** "2" = two steps: contact first (saved as a partial lead), the rest after "Lanjut". */
+  steps: "1" | "2";
+  /** Position (1-based) of the first field in step 2. */
+  step2From: number;
+  nextLabel: string;
   padY: number;
   padX: number;
   bg: string;
@@ -59,11 +64,21 @@ export const LEAD_FORM_DEFAULTS: Omit<LeadFormProps, "id"> = {
   waNumber: "",
   waTemplate: "Halo, saya {nama}. Saya baru isi form di halaman kamu.",
   metaEvent: "Lead",
+  steps: "1",
+  step2From: 3,
+  nextLabel: "Lanjut",
   padY: 16,
   padX: 16,
   bg: "",
   anchor: "",
 };
+
+/** Number of fields in step 1 of a two-step form (all fields for a one-step form). */
+export function stepOneCount(form: Pick<LeadFormProps, "fields" | "steps" | "step2From">): number {
+  const n = (form.fields ?? []).length;
+  if (form.steps !== "2" || n < 2) return n;
+  return Math.max(1, Math.min(n - 1, Math.round(Number(form.step2From) || 3) - 1));
+}
 
 export function fieldKey(raw: string, index: number): string {
   const k = raw.toLowerCase().replace(/[^a-z0-9_]/g, "_").replace(/^_+|_+$/g, "").slice(0, 32);
@@ -81,15 +96,21 @@ export const LEAD_FORM_CSS = `
 .lpb-form input:focus,.lpb-form select:focus,.lpb-form textarea:focus{outline:2px solid #30afff;outline-offset:1px;border-color:#30afff}
 .lpb-form .lpb-req{color:#e03131;margin-left:2px}
 .lpb-hp{position:absolute!important;left:-9999px!important;width:1px;height:1px;overflow:hidden}
-.lpb-form button[type=submit]{font:inherit;font-weight:700;font-size:16px;padding:14px;border:0;cursor:pointer}
+.lpb-form button[type=submit],.lpb-form .lpb-form-next{font:inherit;font-weight:700;font-size:16px;padding:14px;border:0;cursor:pointer}
 .lpb-form button[disabled]{opacity:.6;cursor:wait}
 .lpb-form-msg{margin:0;padding:12px;border-radius:8px;font-size:14px}
 .lpb-form-msg.is-ok{background:#ebfbee;color:#2b8a3e}
 .lpb-form-msg.is-err{background:#fff5f5;color:#c92a2a}
+.lpb-form-step-edit{margin:4px 0 0;padding:6px 10px;border-radius:6px;background:#e7f5ff;color:#0b2540;font:600 12px/1.4 system-ui,sans-serif}
+.lpb-form-steps{margin:0;font-size:13px;opacity:.7}
+.lpb-form [data-lpb-hide]{display:none!important}
+.lpb-form-back{background:none!important;border:0;padding:6px!important;font:inherit;font-size:14px!important;font-weight:600;color:inherit!important;text-decoration:underline;cursor:pointer;align-self:center}
 `;
 
 export function LeadFormBlock(p: LeadFormProps, ctx: RenderCtx) {
   const fields = (p.fields ?? []).map((f, i) => ({ ...f, key: fieldKey(f.key || f.label, i) }));
+  const split = stepOneCount(p);
+  const twoStep = split < fields.length;
   const inputStyle: CSSProperties = {};
   return (
     <div className="lpb-block" id={p.anchor || undefined} style={{ padding: `${p.padY ?? 0}px ${p.padX ?? 0}px`, background: p.bg || undefined }}>
@@ -102,11 +123,15 @@ export function LeadFormBlock(p: LeadFormProps, ctx: RenderCtx) {
           action="/lpb-lead"
           data-lpb-form={p.metaEvent || ""}
           data-lpb-after={p.after}
+          data-lpb-steps={twoStep ? "2" : undefined}
+          data-lpb-next={twoStep ? p.nextLabel || "Lanjut" : undefined}
           noValidate={ctx.isEditing}
         >
           <input type="hidden" name="_page" value={ctx.pageId ?? ""} />
           <input type="hidden" name="_block" value={p.id ?? ""} />
-          {fields.map((f) => {
+          {fields.map((f, i) => {
+            const step = twoStep ? (i >= split ? "2" : "1") : undefined;
+            const divider = twoStep && ctx.isEditing && i === split ? <p className="lpb-form-step-edit">Langkah 2 (muncul setelah tombol &quot;{p.nextLabel || "Lanjut"}&quot;)</p> : null;
             const label = (
               <span>
                 {f.label || f.key}
@@ -115,16 +140,16 @@ export function LeadFormBlock(p: LeadFormProps, ctx: RenderCtx) {
             );
             if (f.type === "textarea") {
               return (
-                <label key={f.key} style={{ color: p.labelColor || undefined }}>
+                <Fragment key={f.key}>{divider}<label data-lpb-step={step} style={{ color: p.labelColor || undefined }}>
                   {label}
                   <textarea name={f.key} required={f.required} placeholder={f.placeholder || undefined} maxLength={1000} style={inputStyle} />
-                </label>
+                </label></Fragment>
               );
             }
             if (f.type === "select") {
               const options = (f.options || "").split(",").map((o) => o.trim()).filter(Boolean);
               return (
-                <label key={f.key} style={{ color: p.labelColor || undefined }}>
+                <Fragment key={f.key}>{divider}<label data-lpb-step={step} style={{ color: p.labelColor || undefined }}>
                   {label}
                   <select name={f.key} required={f.required}>
                     {/* An enabled empty option stays selected by default and fails `required`. */}
@@ -137,12 +162,12 @@ export function LeadFormBlock(p: LeadFormProps, ctx: RenderCtx) {
                       </option>
                     ))}
                   </select>
-                </label>
+                </label></Fragment>
               );
             }
             const type = f.type === "tel" ? "tel" : f.type === "email" ? "email" : "text";
             return (
-              <label key={f.key} style={{ color: p.labelColor || undefined }}>
+              <Fragment key={f.key}>{divider}<label data-lpb-step={step} style={{ color: p.labelColor || undefined }}>
                 {label}
                 <input
                   type={type}
@@ -153,7 +178,7 @@ export function LeadFormBlock(p: LeadFormProps, ctx: RenderCtx) {
                   autoComplete={f.type === "tel" ? "tel" : f.type === "email" ? "email" : f.key === "nama" ? "name" : undefined}
                   maxLength={200}
                 />
-              </label>
+              </label></Fragment>
             );
           })}
           <div className="lpb-hp" aria-hidden="true">

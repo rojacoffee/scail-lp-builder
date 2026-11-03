@@ -5,7 +5,9 @@ import "@puckeditor/core/no-external.css";
 import { Puck, useGetPuck, type Data } from "@puckeditor/core";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, CircleAlert, ExternalLink, Globe, Loader2, Save } from "lucide-react";
+import { ArrowLeft, Check, CircleAlert, ExternalLink, Gauge, Globe, Loader2, Save } from "lucide-react";
+import { findingLabel, speedChecks, type SpeedContext, type SpeedFinding } from "@/blocks/speed-checks";
+import type { PageData } from "@/blocks/render";
 import { toast } from "sonner";
 import { puckConfig, puckDictionary } from "@/blocks/config";
 import { EditorContext } from "@/blocks/fields";
@@ -46,17 +48,37 @@ function PublishButton({ busy, onPublish }: { busy: boolean; onPublish: (data: D
   );
 }
 
+/** Runs the static speed checks on what is in the editor right now (saved or not). */
+function SpeedCheckButton({ ctx, onResult }: { ctx: SpeedContext; onResult: (r: { findings: SpeedFinding[]; data: PageData }) => void }) {
+  const getPuck = useGetPuck();
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      onClick={() => {
+        const data = getPuck().appState.data as unknown as PageData;
+        onResult({ findings: speedChecks(data, ctx), data });
+      }}
+    >
+      <Gauge className="size-4" /> <span className="hidden lg:inline">Cek kecepatan</span>
+    </Button>
+  );
+}
+
 export function Editor({
   userId,
   page,
   brand,
   publicUrl,
+  speed,
 }: {
   userId: string;
   page: { id: string; title: string; status: string; revision: number; data: object; liveVersion: number | null };
   brand: { id: string; slug: string; name: string; defaultWa: string | null; hasPixel: boolean };
   publicUrl: string;
+  speed: SpeedContext;
 }) {
+  const [speedResult, setSpeedResult] = useState<{ findings: SpeedFinding[]; data: PageData } | null>(null);
   const revision = useRef(page.revision);
   const latest = useRef<Data | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -269,6 +291,7 @@ export function Editor({
                     Live v{liveVersion} <ExternalLink className="size-3" />
                   </a>
                 ) : null}
+                <SpeedCheckButton ctx={speed} onResult={setSpeedResult} />
                 <SaveDraftButton busy={publishing || saveState === "saving"} onSave={saveDraft} />
                 <PublishButton busy={publishing} onPublish={publish} />
                 <ThemeSwitch />
@@ -277,6 +300,39 @@ export function Editor({
           }}
         />
       </div>
+
+      <Dialog open={!!speedResult} onOpenChange={(o) => !o && setSpeedResult(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cek kecepatan halaman</DialogTitle>
+            <DialogDescription>
+              Pemeriksaan isi halaman sebelum live. Untuk angka kecepatan asli, pakai Tes kecepatan (Google PageSpeed) di menu Analytics halaman ini setelah publish.
+            </DialogDescription>
+          </DialogHeader>
+          {speedResult && speedResult.findings.length ? (
+            <ul className="max-h-80 space-y-2 overflow-y-auto text-sm">
+              {speedResult.findings.map((f, n) => {
+                const where = findingLabel(speedResult.data, f.blockId);
+                return (
+                  <li key={n} className={`rounded-md px-3 py-2 ${f.level === "high" ? "bg-destructive/10" : f.level === "medium" ? "bg-warning/15" : "bg-muted/60"}`}>
+                    <p className="font-medium text-ink">
+                      {f.level === "high" ? "Penting: " : f.level === "medium" ? "Saran: " : ""}
+                      {f.title}
+                    </p>
+                    <p className="text-muted-foreground">{f.detail}</p>
+                    {where ? <p className="mt-1 text-xs text-muted-foreground">Block: {where}</p> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">Tidak ada yang memperlambat halaman dari sisi isi. Cek angka aslinya dengan Tes kecepatan setelah publish.</p>
+          )}
+          <DialogFooter>
+            <Button onClick={() => setSpeedResult(null)}>Tutup</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!result} onOpenChange={(o) => !o && setResult(null)}>
         <DialogContent>

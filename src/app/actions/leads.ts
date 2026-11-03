@@ -8,7 +8,10 @@ import { writeAuditLog } from "@/lib/audit";
 import { createHash, randomBytes } from "node:crypto";
 import { LEAD_STATUSES } from "@/lib/lead-status";
 import { rateLimit } from "@/lib/rate-limit";
-import { sendRecipientConfirmation } from "@/lib/email";
+import { notifyNewLead, sendRecipientConfirmation } from "@/lib/email";
+import { readGuard } from "@/lib/lead-guard";
+import { sendLeadWebhooks } from "@/lib/webhooks";
+import { normalizeWaNumber } from "@/blocks/action";
 
 async function leadForUser(leadId: string) {
   const lead = await prisma.lead.findUnique({ where: { id: leadId }, include: { brand: true } });
@@ -100,4 +103,70 @@ export async function saveLeadNotifyAction(brandId: string, raw: string): Promis
   if (failed) return { error: `${failed} email konfirmasi gagal terkirim. Coba simpan ulang.` };
   if (!emails.length) return { ok: "Notifikasi email dimatikan." };
   return { ok: toSend.length ? `Email konfirmasi dikirim ke ${toSend.length} alamat. Notifikasi aktif setelah dikonfirmasi.` : "Tersimpan." };
+}
+
+/** A held lead (SUSPECT) turns out to be real: count it as new and notify, as if it had passed. */
+export async function releaseLeadAction(leadId: string): Promise<{ error?: string; ok?: string }> {
+  const r = await leadForUser(leadId);
+  if (!r) return { error: "Tidak diizinkan." };
+  if (r.lead.status !== "SUSPECT") return { error: "Lead ini tidak sedang ditahan." };
+  await prisma.lead.update({ where: { id: leadId }, data: { status: "NEW", flagReason: null } });
+  notifyNewLead(leadId);
+  sendLeadWebhooks(r.lead.brandId, "lead.created", leadId);
+  await writeAuditLog({ userId: r.user.id, brandId: r.lead.brandId, action: "lead.release", targetType: "lead", targetId: leadId, meta: { reason: r.lead.flagReason } });
+  revalidatePath(`/app/b/${r.lead.brand.slug}/leads`, "layout");
+  return { ok: "Lead dipindah ke Baru dan notifikasi dikirim." };
+}
+
+/** Mark as spam and block the number and the sender for future forms of this brand. */
+export async function blockLeadSenderAction(leadId: string): Promise<{ error?: string; ok?: string }> {
+  const r = await leadForUser(leadId);
+  if (!r) return { error: "Tidak diizinkan." };
+  const guard = readGuard(r.lead.brand.leadGuard);
+  const phones = r.lead.phone && !guard.blockedPhones.includes(r.lead.phone) ? [...guard.blockedPhones, r.lead.phone].slice(-500) : guard.blockedPhones;
+  const ips = r.lead.ipHash && !guard.blockedIpHashes.includes(r.lead.ipHash) ? [...guard.blockedIpHashes, r.lead.ipHash].slice(-500) : guard.blockedIpHashes;
+  await prisma.$transaction([
+    prisma.brand.update({ where: { id: r.lead.brandId }, data: { leadGuard: { ...guard, blockedPhones: phones, blockedIpHashes: ips } } }),
+    prisma.lead.update({ where: { id: leadId }, data: { status: "SPAM" } }),
+  ]);
+  await writeAuditLog({ userId: r.user.id, brandId: r.lead.brandId, action: "lead.block_sender", targetType: "lead", targetId: leadId, meta: { phone: !!r.lead.phone, sender: !!r.lead.ipHash } });
+  revalidatePath(`/app/b/${r.lead.brand.slug}/leads`, "layout");
+  return { ok: "Ditandai spam. Kiriman berikutnya dari nomor dan pengirim ini akan ditahan." };
+}
+
+const GuardInput = z.object({
+  enabled: z.boolean(),
+  minNameLen: z.coerce.number().int().min(0).max(20),
+  perPhonePerHour: z.coerce.number().int().min(0).max(50),
+  perIpPerHour: z.coerce.number().int().min(0).max(200),
+  minFillSeconds: z.coerce.number().int().min(0).max(60),
+  blockedPhones: z.string().max(20_000),
+});
+
+export async function saveLeadGuardAction(brandId: string, input: z.input<typeof GuardInput>): Promise<{ error?: string; ok?: string }> {
+  const user = await getUserForBrand(brandId);
+  if (!user) return { error: "Tidak diizinkan." };
+  const parsed = GuardInput.safeParse(input);
+  if (!parsed.success) return { error: "Isian tidak valid." };
+  const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId } });
+  const current = readGuard(brand.leadGuard);
+  const phones = [...new Set(parsed.data.blockedPhones.split(/[\s,;]+/).map((x) => normalizeWaNumber(x)).filter((n) => n.length >= 9 && n.length <= 15))];
+  if (phones.length > 500) return { error: "Maksimal 500 nomor diblokir." };
+  const { blockedPhones: _ignored, ...rest } = parsed.data;
+  void _ignored;
+  await prisma.brand.update({ where: { id: brandId }, data: { leadGuard: { ...current, ...rest, blockedPhones: phones } } });
+  await writeAuditLog({ userId: user.id, brandId, action: "lead.guard", meta: { ...rest, blockedPhones: phones.length } });
+  revalidatePath(`/app/b/${brand.slug}/settings`);
+  return { ok: "Pengaturan anti-spam tersimpan." };
+}
+
+/** Forget every blocked sender (IP-based blocks cannot be listed, only cleared). */
+export async function clearBlockedSendersAction(brandId: string): Promise<{ error?: string; ok?: string }> {
+  const user = await getUserForBrand(brandId);
+  if (!user) return { error: "Tidak diizinkan." };
+  const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId } });
+  await prisma.brand.update({ where: { id: brandId }, data: { leadGuard: { ...readGuard(brand.leadGuard), blockedIpHashes: [] } } });
+  await writeAuditLog({ userId: user.id, brandId, action: "lead.guard_clear_senders" });
+  revalidatePath(`/app/b/${brand.slug}/settings`);
+  return { ok: "Daftar pengirim yang diblokir dikosongkan." };
 }

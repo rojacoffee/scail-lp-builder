@@ -5,7 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { requireBrandBySlug } from "@/lib/auth";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { LeadNoteForm, LeadStatusSelect } from "@/components/brand/lead-controls";
+import { HeldLeadActions, LeadNoteForm, LeadStatusSelect } from "@/components/brand/lead-controls";
+import { FLAG_LABEL } from "@/lib/lead-guard";
 
 const ATTR_LABEL: Record<string, string> = {
   utm_source: "UTM source",
@@ -62,6 +63,18 @@ export default async function LeadDetailPage({ params }: PageProps<"/app/b/[bran
                 </Button>
               ) : null}
             </div>
+            {lead.status === "SUSPECT" ? (
+              <div className="mt-4 space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+                <p className="text-ink">
+                  <b>Ditahan:</b> {FLAG_LABEL[lead.flagReason ?? ""] ?? "Terdeteksi mencurigakan"}. Lead ini belum dikirim ke email, webhook, atau Meta.
+                </p>
+                <HeldLeadActions leadId={lead.id} held />
+              </div>
+            ) : lead.status === "PARTIAL" ? (
+              <p className="mt-4 rounded-lg bg-muted/60 p-3 text-sm text-ink">
+                Baru mengisi langkah 1 dari form 2 langkah, langkah 2 belum dikirim. Kontaknya sudah ada, jadi bisa langsung di-follow up.
+              </p>
+            ) : null}
             <dl className="mt-5 grid gap-x-6 gap-y-3 sm:grid-cols-2">
               {Object.entries(f.values ?? {}).map(([k, v]) => (
                 <div key={k}>
@@ -91,6 +104,11 @@ export default async function LeadDetailPage({ params }: PageProps<"/app/b/[bran
           <section className="rounded-xl border bg-card p-5">
             <h2 className="mb-3 font-semibold text-ink">Status</h2>
             <LeadStatusSelect leadId={lead.id} status={lead.status} />
+            {lead.status !== "SUSPECT" && lead.status !== "SPAM" ? (
+              <div className="mt-3">
+                <HeldLeadActions leadId={lead.id} held={false} />
+              </div>
+            ) : null}
           </section>
           <section className="rounded-xl border bg-card p-5">
             <h2 className="mb-3 font-semibold text-ink">Sumber</h2>

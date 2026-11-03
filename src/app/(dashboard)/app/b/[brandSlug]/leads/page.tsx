@@ -26,15 +26,22 @@ export default async function LeadsPage({ params, searchParams }: PageProps<"/ap
     prisma.lead.groupBy({ by: ["status"], where: leadWhere(brand.id, { ...f, status: null }), _count: true }),
     prisma.page.findMany({ where: { brandId: brand.id }, orderBy: { title: "asc" }, select: { id: true, title: true } }),
   ]);
-  // Status chip counts respect the other filters; spam is counted separately.
-  const spamCount = await prisma.lead.count({ where: leadWhere(brand.id, { ...f, status: "SPAM" }) });
-  const countOf = (s: string) => (s === "SPAM" ? spamCount : counts.find((c) => c.status === s)?._count ?? 0);
+  // Status chip counts respect the other filters; spam and held leads are counted separately.
+  const [spamCount, heldCount] = await Promise.all([
+    prisma.lead.count({ where: leadWhere(brand.id, { ...f, status: "SPAM" }) }),
+    prisma.lead.count({ where: leadWhere(brand.id, { ...f, status: "SUSPECT" }) }),
+  ]);
+  const countOf = (s: string) => (s === "SPAM" ? spamCount : s === "SUSPECT" ? heldCount : counts.find((c) => c.status === s)?._count ?? 0);
   const base = `/app/b/${brand.slug}/leads`;
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const exportQs = (format: string) => filterQuery(f, { format });
 
   return (
     <PageBody>
+      <nav className="flex gap-2 text-sm">
+        <span className="rounded-lg border border-primary bg-primary px-3 py-2 text-primary-foreground">Lead dari form</span>
+        <Link href={`/app/b/${brand.slug}/buyers`} className="rounded-lg border bg-card px-3 py-2 hover:bg-muted">Data pembeli (notifikasi)</Link>
+      </nav>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold text-ink">Lead</h1>

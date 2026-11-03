@@ -3,6 +3,8 @@
 import { DEFAULT_ACTION, type ButtonAction } from "./action";
 import type { ButtonItem, ButtonStyle } from "./components";
 import { LEAD_FORM_DEFAULTS } from "./lead-form";
+import { FAQ_DEFAULTS, TESTIMONIAL_DEFAULTS } from "./proof";
+import { SOCIAL_PROOF_DEFAULTS } from "./social-proof";
 
 export const spacingDefaults = { padY: 0, padX: 0, bg: "" };
 
@@ -109,4 +111,7 @@ export const BLOCK_DEFAULTS: Record<string, Record<string, any>> = {
   StickyCta: { ...buttonItemDefault, size: "lg", showAfter: 20, barBg: "rgba(255,255,255,0.95)" },
   Section: { content: [], bgImage: null, radius: 0, ...spacingDefaults, padY: 16, padX: 0, anchor: "" },
   LeadForm: LEAD_FORM_DEFAULTS,
+  Testimonial: TESTIMONIAL_DEFAULTS,
+  Faq: FAQ_DEFAULTS,
+  SocialProof: SOCIAL_PROOF_DEFAULTS,
 };

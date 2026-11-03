@@ -60,6 +60,7 @@ export const puckConfig: Config = {
     buttons: { title: "Tombol & form", components: ["Button", "ButtonStack", "StickyCta", "LeadForm"] },
     products: { title: "Produk", components: ["ProductGrid"] },
     text: { title: "Teks", components: ["Heading", "Text", "Countdown"] },
+    trust: { title: "Kepercayaan", components: ["Testimonial", "Faq", "SocialProof"] },
     layout: { title: "Tata letak", components: ["Section", "Spacer"] },
   },
   root: {
@@ -361,6 +362,14 @@ export const puckConfig: Config = {
           getItemSummary: (item: any) => item.label || "Isian",
           max: 10,
         },
+        // Selects, so forms saved before this option read as one step without being rewritten.
+        steps: {
+          type: "select",
+          label: "Langkah form",
+          options: [opt("1", "1 langkah (semua isian sekaligus)"), opt("2", "2 langkah (kontak dulu, sisanya setelah Lanjut)")],
+        },
+        step2From: { type: "number", label: "Langkah 2 mulai dari isian ke-", min: 2, max: 10 },
+        nextLabel: { type: "text", label: "Teks tombol langkah 1", placeholder: "Lanjut" },
         submitLabel: { type: "text", label: "Teks tombol kirim" },
         submitBg: colorField("Warna tombol"),
         submitColor: colorField("Warna teks tombol"),
@@ -392,15 +401,122 @@ export const puckConfig: Config = {
           delete f.waTemplate;
         }
         if (data.props.after === "redirect") delete f.successMessage;
+        if (data.props.steps !== "2") {
+          delete f.step2From;
+          delete f.nextLabel;
+        }
         return f;
       },
       defaultProps: BLOCK_DEFAULTS.LeadForm,
       render: block("LeadForm"),
     },
+    Testimonial: {
+      label: "Testimoni",
+      fields: {
+        title: { type: "text", label: "Judul (opsional)" },
+        items: {
+          type: "array",
+          label: "Testimoni",
+          arrayFields: {
+            image: imageField("Foto / screenshot chat (opsional)"),
+            name: { type: "text", label: "Nama" },
+            meta: { type: "text", label: "Keterangan kecil", placeholder: "mis. Bandung · beli di Shopee" },
+            rating: { type: "select", label: "Bintang", options: [opt(5, "5"), opt(4, "4"), opt(3, "3"), opt(0, "Tanpa bintang")] },
+            text: { type: "textarea", label: "Isi testimoni" },
+          },
+          defaultItemProps: { image: null, name: "", meta: "", rating: 5, text: "" },
+          getItemSummary: (item: any) => item.name || "Testimoni",
+          max: 30,
+        },
+        layout: { type: "select", label: "Tampilan", options: [opt("list", "Tumpuk ke bawah"), opt("slider", "Geser ke samping"), opt("grid", "2 kolom")] },
+        imageStyle: { type: "select", label: "Foto", options: [opt("full", "Besar di atas (screenshot)"), opt("avatar", "Bulat kecil di samping nama")] },
+        cardBg: colorField("Warna kartu"),
+        textColor: colorField("Warna teks"),
+        starColor: colorField("Warna bintang"),
+        titleColor: colorField("Warna judul"),
+        radius: { type: "number", label: "Sudut kartu (px)", min: 0, max: 30 },
+        gap: { type: "number", label: "Jarak antar kartu (px)", min: 0, max: 40 },
+        ...spacingFields,
+        ...anchorField,
+      },
+      defaultProps: BLOCK_DEFAULTS.Testimonial,
+      render: block("Testimonial"),
+    },
+    Faq: {
+      label: "FAQ (tanya jawab)",
+      fields: {
+        title: { type: "text", label: "Judul (opsional)" },
+        items: {
+          type: "array",
+          label: "Pertanyaan",
+          arrayFields: {
+            q: { type: "text", label: "Pertanyaan" },
+            a: { type: "textarea", label: "Jawaban (baris kosong = paragraf baru)" },
+          },
+          defaultItemProps: { q: "", a: "" },
+          getItemSummary: (item: any) => item.q || "Pertanyaan",
+          max: 30,
+        },
+        openFirst: { type: "select", label: "Pertanyaan pertama terbuka", options: [opt(false as any, "Tidak"), opt(true as any, "Ya")] },
+        style: { type: "select", label: "Gaya", options: [opt("lines", "Garis pemisah"), opt("cards", "Kartu")] },
+        questionColor: colorField("Warna pertanyaan"),
+        answerColor: colorField("Warna jawaban"),
+        cardBg: colorField("Warna kartu (gaya Kartu)"),
+        lineColor: colorField("Warna garis"),
+        titleColor: colorField("Warna judul"),
+        ...spacingFields,
+        ...anchorField,
+      },
+      defaultProps: BLOCK_DEFAULTS.Faq,
+      render: block("Faq"),
+    },
+    SocialProof: {
+      label: "Notifikasi pembeli",
+      fields: {
+        productFilter: { type: "text", label: "Hanya produk yang namanya mengandung (pisahkan koma, kosong = semua)" },
+        source: {
+          type: "select",
+          label: "Sumber data pembeli",
+          options: [
+            opt("all", "Semua sumber"),
+            opt("SHOPEE", "Shopee"),
+            opt("TIKTOK", "TikTok Shop"),
+            opt("TOKOPEDIA", "Tokopedia"),
+            opt("WHATSAPP", "WhatsApp"),
+            opt("OFFLINE", "Toko offline"),
+            opt("OTHER", "Lainnya"),
+          ],
+        },
+        includeLeads: { type: "select", label: "Ikut tampilkan lead dari form LP", options: [opt(false as any, "Tidak"), opt(true as any, "Ya")] },
+        maxAgeDays: { type: "number", label: "Pembeli dari berapa hari terakhir", min: 1, max: 365 },
+        buyVerb: { type: "text", label: "Kata untuk pembeli", placeholder: "baru beli" },
+        leadVerb: { type: "text", label: "Kata untuk lead form", placeholder: "baru isi form pemesanan" },
+        showSource: { type: "select", label: "Tampilkan sumber (via Shopee, dll.)", options: [opt(true as any, "Ya"), opt(false as any, "Tidak")] },
+        showSummary: { type: "select", label: "Tampilkan ringkasan 7 hari di awal (min. 5 pembeli)", options: [opt(true as any, "Ya"), opt(false as any, "Tidak")] },
+        summaryText: { type: "text", label: "Teks ringkasan ({jumlah} = jumlah pembeli)" },
+        position: { type: "select", label: "Posisi", options: [opt("bottom", "Bawah layar"), opt("top", "Atas layar")] },
+        showOn: { type: "select", label: "Tampil di", options: [opt("all", "HP dan desktop"), opt("mobile", "HP saja"), opt("desktop", "Desktop saja")] },
+        firstDelay: { type: "number", label: "Muncul pertama setelah (detik)", min: 0, max: 120 },
+        interval: { type: "number", label: "Jarak antar notifikasi (detik)", min: 4, max: 300 },
+        duration: { type: "number", label: "Lama tampil (detik)", min: 2, max: 30 },
+        maxShows: { type: "number", label: "Maksimal notifikasi per kunjungan", min: 1, max: 50 },
+        bg: colorField("Warna latar"),
+        textColor: colorField("Warna teks"),
+        accent: colorField("Warna lingkaran inisial"),
+      },
+      resolveFields: (data, { fields }) => {
+        const f = { ...(fields as any) };
+        if (!data.props.includeLeads) delete f.leadVerb;
+        if (data.props.showSummary === false) delete f.summaryText;
+        return f;
+      },
+      defaultProps: BLOCK_DEFAULTS.SocialProof,
+      render: block("SocialProof"),
+    },
     Section: {
       label: "Section (wadah)",
       fields: {
-        content: { type: "slot", disallow: ["Section", "StickyCta"] },
+        content: { type: "slot", disallow: ["Section", "StickyCta", "SocialProof"] },
         bgImage: imageField("Gambar latar (opsional)"),
         radius: { type: "number", label: "Sudut melengkung (px)", min: 0, max: 40 },
         ...spacingFields,

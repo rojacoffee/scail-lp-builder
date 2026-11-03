@@ -106,6 +106,7 @@ async function buildPage(
   path: string[],
   customHost: { hostname: string; homePageId: string | null } | null,
   forcePageId?: string,
+  opts: { draft?: boolean } = {},
 ): Promise<CacheEntry> {
   const brand = await prisma.brand.findUnique({
     where: { slug: brandSlug },
@@ -123,9 +124,11 @@ async function buildPage(
         : { brandId: brand.id, slug: path[0] },
     include: { publishedVersion: true },
   });
-  if (!page || page.status !== "PUBLISHED" || !page.publishedVersion) return notFoundPage();
+  if (opts.draft) {
+    if (!page || page.status === "ARCHIVED") return notFoundPage();
+  } else if (!page || page.status !== "PUBLISHED" || !page.publishedVersion) return notFoundPage();
 
-  const data = page.publishedVersion.data as unknown as PageData;
+  const data = (opts.draft ? page.draftData : page.publishedVersion!.data) as unknown as PageData;
   const root: RootProps = { ...DEFAULT_ROOT, ...((data.root?.props ?? {}) as Partial<RootProps>) };
 
   let hasSticky = false;
@@ -172,7 +175,7 @@ async function buildPage(
     `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`,
     `<title>${escapeHtml(title)}</title>`,
     root.description ? `<meta name="description" content="${escapeHtml(root.description)}">` : "",
-    page.noindex ? `<meta name="robots" content="noindex, nofollow">` : "",
+    page.noindex || opts.draft ? `<meta name="robots" content="noindex, nofollow">` : "",
     `<link rel="canonical" href="${escapeHtml(canonical)}">`,
     `<meta property="og:type" content="website">`,
     `<meta property="og:title" content="${escapeHtml(title)}">`,
@@ -193,7 +196,7 @@ async function buildPage(
 <head>
 ${head}
 </head>
-<body data-lpb-p="${escapeHtml(page.id)}" data-lpb-v="${escapeHtml(page.publishedVersion.id)}">
+${opts.draft ? "<body>" : `<body data-lpb-p="${escapeHtml(page.id)}" data-lpb-v="${escapeHtml(page.publishedVersion!.id)}">`}
 <div class="lpb-page" style="${escapeHtml(styleToString(rootStyle(root, hasSticky) as Record<string, unknown>))}"><div class="lpb-wrap">${body}</div></div>
 ${bodyCode}
 <script src="${RUNTIME_SRC}" defer></script>
@@ -201,6 +204,15 @@ ${bodyCode}
 </html>`;
 
   return { html, status: 200 };
+}
+
+/**
+ * The saved draft rendered exactly like a live page (pixels, custom code, runtime),
+ * for the PageSpeed test of an unpublished draft. Not cached, never indexed, and
+ * without the analytics page id, so the test is not counted as a visit.
+ */
+export async function renderDraftPage(brandSlug: string, pageId: string): Promise<CacheEntry> {
+  return buildPage(brandSlug, [], null, pageId, { draft: true });
 }
 
 function notFoundPage(): CacheEntry {

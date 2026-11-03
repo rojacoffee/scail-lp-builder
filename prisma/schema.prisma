@@ -85,6 +85,20 @@ enum LeadStatus {
   CLOSED_WON
   CLOSED_LOST
   SPAM
+  /// Step 1 of a two-step form was sent, the rest never arrived.
+  PARTIAL
+  /// Caught by the brand's lead guard (duplicate, too fast, blocked number…); not notified.
+  SUSPECT
+}
+
+enum BuyerSource {
+  SHOPEE
+  TIKTOK
+  TOKOPEDIA
+  WHATSAPP
+  OFFLINE
+  LP
+  OTHER
 }
 
 model User {
@@ -132,6 +146,8 @@ model Brand {
   defaultWaNumber String?
   /// Brand strategy the AI optimizer treats as authoritative (objective, key event, style).
   playbook        String?
+  /// Lead guard settings (see src/lib/lead-guard.ts); {} = defaults.
+  leadGuard       Json     @default("{}")
   homePageId      String?  @unique
   active          Boolean  @default(true)
   createdAt       DateTime @default(now())
@@ -150,6 +166,9 @@ model Brand {
   notifyRecipients NotifyRecipient[]
   experiments Experiment[]
   aiReviews   AiReview[]
+  webhooks    Webhook[]
+  buyers      BuyerProof[]
+  speedTests  SpeedTest[]
 }
 
 model Membership {
@@ -207,6 +226,7 @@ model Page {
   publishedVersion PageVersion?  @relation("PublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
   customCodes      CustomCode[]
   leads            Lead[]
+  speedTests       SpeedTest[]
   domainHomes      Domain[]
   variants         ExperimentVariant[]
   controlOf        Experiment[]        @relation("ExperimentControl")
@@ -302,6 +322,10 @@ model Lead {
   attribution   Json       @default("{}")
   visitorId     String?
   eventId       String?
+  /// Why the lead guard held this lead back (SUSPECT), e.g. "duplicate_phone".
+  flagReason    String?
+  /// HMAC of the sender IP (never the IP itself), for per-IP limits and blocks.
+  ipHash        String?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
@@ -311,6 +335,8 @@ model Lead {
   notes       LeadNote[]
 
   @@index([brandId, status, createdAt])
+  @@index([brandId, phone, createdAt])
+  @@index([brandId, ipHash, createdAt])
 }
 
 model LeadNote {
@@ -463,4 +489,88 @@ model AiReview {
   page  Page  @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
   @@index([pageId, createdAt])
+}
+
+/// Outgoing webhook: new leads are POSTed (signed) to the brand's own tools.
+model Webhook {
+  id        String   @id @default(cuid())
+  brandId   String
+  url       String
+  /// AES-GCM encrypted signing secret (src/lib/crypto.ts).
+  secretEnc String
+  /// Events sent: lead.created, lead.partial
+  events    String[] @default(["lead.created"])
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  brand      Brand             @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@index([brandId])
+}
+
+model WebhookDelivery {
+  id         BigInt   @id @default(autoincrement())
+  webhookId  String
+  event      String
+  leadId     String?
+  status     Int?
+  ok         Boolean  @default(false)
+  attempts   Int      @default(0)
+  error      String?
+  durationMs Int?
+  createdAt  DateTime @default(now())
+
+  webhook Webhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+  @@index([webhookId, createdAt])
+}
+
+/// A real buyer shown in the "baru beli" notification: imported (Shopee, TikTok,
+/// offline, WhatsApp) or typed in. Only name, city, product and time are kept.
+model BuyerProof {
+  id        String      @id @default(cuid())
+  brandId   String
+  name      String
+  city      String?
+  product   String?
+  source    BuyerSource @default(OTHER)
+  orderedAt DateTime
+  /// Import batch, so one upload can be removed at once.
+  batchId   String?
+  createdAt DateTime    @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, orderedAt])
+  @@index([brandId, batchId])
+}
+
+/// One Google PageSpeed Insights run (lab test) of a page URL.
+model SpeedTest {
+  id          String   @id @default(cuid())
+  brandId     String
+  pageId      String
+  versionId   String?
+  url         String
+  strategy    String   @default("mobile")
+  status      String   @default("RUNNING")
+  score       Int?
+  lcpMs       Int?
+  fcpMs       Int?
+  tbtMs       Int?
+  cls         Float?
+  siMs        Int?
+  /// Top opportunities from the report: [{ id, title, savingsMs }].
+  opportunities Json?
+  error       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  page  Page  @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId, createdAt])
+  @@index([brandId, createdAt])
 }

@@ -3,9 +3,12 @@ import { prisma } from "@/lib/prisma";
 import { leadFormRateLimit } from "@/lib/rate-limit";
 import { notifyNewLead } from "@/lib/email";
 import { sendCapi } from "@/lib/capi";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { guardReason, hashIp, readGuard } from "@/lib/lead-guard";
+import { sendLeadWebhooks } from "@/lib/webhooks";
 import { resolveSite } from "@/lib/site";
 import { normalizeWaNumber } from "@/blocks/action";
-import { fieldKey, fillTemplate, findLeadForm, type LeadFormProps } from "@/blocks/lead-form";
+import { fieldKey, fillTemplate, findLeadForm, stepOneCount, type LeadFormProps } from "@/blocks/lead-form";
 import type { PageData } from "@/blocks/render";
 
 export type LeadSubmission = {
@@ -19,10 +22,16 @@ export type LeadSubmission = {
   fbp: string | null;
   fbc: string | null;
   url: string | null;
+  /** "partial" = step 1 of a two-step form. */
+  stage: "partial" | "final";
+  /** Token of the partial lead this final submission completes. */
+  partialToken: string | null;
+  /** ms between page open and submit (runtime only; null without JavaScript). */
+  fillMs: number | null;
 };
 
 export type LeadResult =
-  | { ok: true; after: LeadFormProps["after"]; message: string; redirect: string | null }
+  | { ok: true; after: LeadFormProps["after"]; message: string; redirect: string | null; partial?: string; track?: boolean }
   | { ok: false; status: number; error: string };
 
 const ATTRIBUTION_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "ttclid", "gclid", "referrer", "landing"];
@@ -61,8 +70,28 @@ export function readSubmission(input: FormData | Record<string, unknown>): LeadS
     fbp: get("_fbp").slice(0, 200) || null,
     fbc: get("_fbc").slice(0, 300) || null,
     url: /^https?:\/\//.test(get("_url")) ? get("_url").slice(0, 500) : null,
+    stage: get("_stage") === "partial" ? "partial" : "final",
+    partialToken: get("_partial").slice(0, 120) || null,
+    fillMs: /^\d{1,9}$/.test(get("_ft")) ? Number(get("_ft")) : null,
   };
 }
+
+// Partial-lead tokens: the lead id plus an HMAC, so a visitor can only complete the lead they started.
+function tokenSig(leadId: string): string {
+  return createHmac("sha256", `partial:${process.env.SECRET_KEY ?? ""}`).update(leadId).digest("base64url").slice(0, 22);
+}
+export function partialToken(leadId: string): string {
+  return `${leadId}.${tokenSig(leadId)}`;
+}
+function partialLeadId(token: string | null): string | null {
+  if (!token) return null;
+  const [id, sig] = token.split(".");
+  if (!id || !sig) return null;
+  const want = Buffer.from(tokenSig(id));
+  const got = Buffer.from(sig);
+  return want.length === got.length && timingSafeEqual(want, got) ? id : null;
+}
+
 
 /** `site` is the brand slug ({brand}.scail.id) or a custom hostname, as for page rendering. */
 export async function submitLead(site: string, ip: string, sub: LeadSubmission, ua: string | null = null): Promise<LeadResult> {
@@ -86,7 +115,11 @@ export async function submitLead(site: string, ip: string, sub: LeadSubmission, 
   let name: string | null = null;
   let phone: string | null = null;
   let email: string | null = null;
+  const partial = sub.stage === "partial" && form.steps === "2";
+  const limit = partial ? stepOneCount(form) : (form.fields ?? []).length;
+  const guard = readGuard(brand.leadGuard);
   for (const [i, field] of (form.fields ?? []).entries()) {
+    if (i >= limit) break;
     const key = fieldKey(field.key || field.label, i);
     const raw = (sub.values[key] ?? "").trim().slice(0, field.type === "textarea" ? 1000 : 200);
     if (field.required && !raw) return { ok: false, status: 422, error: `${field.label || key} wajib diisi.` };
@@ -106,30 +139,71 @@ export async function submitLead(site: string, ip: string, sub: LeadSubmission, 
       clean[key] = raw;
     } else {
       clean[key] = raw;
-      if (!name && (key === "nama" || key === "name" || field.type === "text")) name = raw;
+      if (!name && (key === "nama" || key === "name" || field.type === "text")) {
+        if (guard.enabled && guard.minNameLen > 0 && raw.replace(/\s+/g, "").length < guard.minNameLen) {
+          return { ok: false, status: 422, error: `${field.label || "Nama"} terlalu pendek.` };
+        }
+        name = raw;
+      }
     }
     labels[key] = field.label || key;
   }
 
   // Bots fill the hidden field. Store as spam and answer as if it worked.
   const isSpam = !!sub.honeypot;
-  const lead = await prisma.lead.create({
-    data: {
-      brandId: brand.id,
-      pageId: page.id,
+  const ipHash = hashIp(ip);
+  const success = { ok: true as const, after: form.after, message: form.successMessage || "Terima kasih! Data kamu sudah kami terima.", redirect: null };
+
+  if (partial) {
+    // Step 1 only: keep the contact so the team can follow up if step 2 never comes.
+    const blocked = guard.enabled && ((phone && guard.blockedPhones.includes(phone)) || (ipHash && guard.blockedIpHashes.includes(ipHash)));
+    const data = {
       pageVersionId: page.publishedVersion.id,
       fields: { values: clean, labels, blockId: sub.block },
       name,
       phone,
       email,
-      status: isSpam ? "SPAM" : "NEW",
+      status: isSpam || blocked ? ("SPAM" as const) : ("PARTIAL" as const),
       attribution: sub.attribution,
       visitorId: sub.visitorId,
-      eventId: sub.eventId,
-    },
-  });
-  if (!isSpam) {
+      ipHash,
+    };
+    // Back and "Lanjut" again: update the same partial lead.
+    const againId = partialLeadId(sub.partialToken);
+    const again = againId ? await prisma.lead.findFirst({ where: { id: againId, brandId: brand.id, pageId: page.id, status: "PARTIAL" }, select: { id: true } }) : null;
+    const lead = again
+      ? await prisma.lead.update({ where: { id: again.id }, data })
+      : await prisma.lead.create({ data: { brandId: brand.id, pageId: page.id, ...data } });
+    if (!isSpam && !blocked && !again) sendLeadWebhooks(brand.id, "lead.partial", lead.id);
+    return { ...success, partial: partialToken(lead.id) };
+  }
+
+  // Completing a step-1 lead: same brand, page and form, still waiting for step 2.
+  const startedId = partialLeadId(sub.partialToken);
+  const started = startedId
+    ? await prisma.lead.findFirst({ where: { id: startedId, brandId: brand.id, pageId: page.id, status: "PARTIAL" } })
+    : null;
+  const reason = isSpam ? null : await guardReason(guard, brand.id, { phone, ipHash, fillMs: sub.fillMs, excludeLeadId: started?.id ?? null });
+  const status = isSpam ? "SPAM" : reason ? "SUSPECT" : "NEW";
+  const leadData = {
+    pageVersionId: page.publishedVersion.id,
+    fields: { values: clean, labels, blockId: sub.block },
+    name,
+    phone,
+    email,
+    status,
+    flagReason: reason,
+    attribution: sub.attribution,
+    visitorId: sub.visitorId,
+    eventId: sub.eventId,
+    ipHash,
+  } as const;
+  const lead = started
+    ? await prisma.lead.update({ where: { id: started.id }, data: leadData })
+    : await prisma.lead.create({ data: { brandId: brand.id, pageId: page.id, ...leadData } });
+  if (status === "NEW") {
     notifyNewLead(lead.id);
+    sendLeadWebhooks(brand.id, "lead.created", lead.id);
     if (form.metaEvent && sub.eventId) {
       sendCapi(
         brand.id,
@@ -148,5 +222,6 @@ export async function submitLead(site: string, ip: string, sub: LeadSubmission, 
       redirect = `https://wa.me/${number}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
     }
   }
-  return { ok: true, after: form.after, message: form.successMessage || "Terima kasih! Data kamu sudah kami terima.", redirect };
+  // Held or spam leads still get a normal answer, but the browser pixel skips them (no double Lead).
+  return { ...success, redirect, track: status === "NEW" };
 }

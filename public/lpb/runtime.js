@@ -116,6 +116,9 @@
   attribution.landing = location.href.slice(0, 500);
 
   // Lead forms: submit with fetch, fire the pixel event only after the server accepts.
+  // Two-step forms (data-lpb-steps="2") show step 1, save it as a partial lead on
+  // "Lanjut", then show step 2. Without JavaScript every field shows at once.
+  var OPENED = Date.now();
   document.querySelectorAll("form[data-lpb-form]").forEach(function (form) {
     var msg = form.querySelector(".lpb-form-msg");
     var btn = form.querySelector("button[type=submit]");
@@ -125,42 +128,148 @@
       msg.className = "lpb-form-msg " + (ok ? "is-ok" : "is-err");
       msg.hidden = false;
     }
-    form.addEventListener("submit", function (ev) {
-      ev.preventDefault();
-      if (!form.reportValidity()) return;
-      var fd = new FormData(form);
+    function hide() {
+      if (msg) msg.hidden = true;
+    }
+    function body(fd, extra) {
       var fields = {};
       fd.forEach(function (v, k) {
         if (k.charAt(0) !== "_" && k !== "website" && typeof v === "string") fields[k] = v;
       });
+      var out = {
+        _fbp: cookie("_fbp"),
+        _fbc: fbc(),
+        _url: location.href.slice(0, 500),
+        _page: fd.get("_page"),
+        _block: fd.get("_block"),
+        _ft: String(Date.now() - OPENED),
+        website: fd.get("website") || "",
+        _vid: vid,
+        fields: fields,
+        attribution: attribution,
+      };
+      for (var k in extra) out[k] = extra[k];
+      return JSON.stringify(out);
+    }
+    function post(json) {
+      return fetch(form.getAttribute("action") || "/lpb-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: json }).then(function (r) {
+        return r.json().then(function (j) {
+          return { ok: r.ok, body: j };
+        });
+      });
+    }
+
+    // ---- two steps
+    var steps = form.getAttribute("data-lpb-steps") === "2";
+    var step = 1;
+    var partial = null; // promise of the partial-lead token
+    var one = steps ? form.querySelectorAll('[data-lpb-step="1"]') : [];
+    var two = steps ? form.querySelectorAll('[data-lpb-step="2"]') : [];
+    var counter, next, back;
+    function setStep(n) {
+      step = n;
+      one.forEach(function (el) {
+        if (n === 1) el.removeAttribute("data-lpb-hide");
+        else el.setAttribute("data-lpb-hide", "");
+      });
+      two.forEach(function (el) {
+        if (n === 2) el.removeAttribute("data-lpb-hide");
+        else el.setAttribute("data-lpb-hide", "");
+      });
+      if (btn) {
+        if (n === 2) btn.removeAttribute("data-lpb-hide");
+        else btn.setAttribute("data-lpb-hide", "");
+      }
+      if (next) {
+        if (n === 1) next.removeAttribute("data-lpb-hide");
+        else next.setAttribute("data-lpb-hide", "");
+      }
+      if (back) {
+        if (n === 2) back.removeAttribute("data-lpb-hide");
+        else back.setAttribute("data-lpb-hide", "");
+      }
+      if (counter) counter.textContent = "Langkah " + n + " dari 2";
+    }
+    function stepValid(list) {
+      for (var i = 0; i < list.length; i++) {
+        var input = list[i].querySelector("input,select,textarea");
+        if (input && !input.reportValidity()) return false;
+      }
+      return true;
+    }
+    if (steps && two.length && btn) {
+      counter = document.createElement("p");
+      counter.className = "lpb-form-steps";
+      form.insertBefore(counter, form.firstChild);
+      next = document.createElement("button");
+      next.type = "button";
+      next.textContent = form.getAttribute("data-lpb-next") || "Lanjut";
+      next.setAttribute("style", btn.getAttribute("style") || "");
+      next.className = "lpb-form-next";
+      btn.parentNode.insertBefore(next, btn);
+      back = document.createElement("button");
+      back.type = "button";
+      back.className = "lpb-form-back";
+      back.textContent = "Kembali";
+      btn.parentNode.insertBefore(back, btn.nextSibling);
+      next.addEventListener("click", function () {
+        hide();
+        if (!stepValid(one)) return;
+        var fd = new FormData(form);
+        // Only step-1 values go out now; the server keeps them as a partial lead.
+        two.forEach(function (el) {
+          var input = el.querySelector("input,select,textarea");
+          if (input && input.name) fd.delete(input.name);
+        });
+        // Going back and forth updates the same partial lead instead of adding another.
+        partial = Promise.resolve(partial)
+          .then(function (token) {
+            return post(body(fd, { _stage: "partial", _partial: token || "" }));
+          })
+          .then(function (res) {
+            if (!res.ok || !res.body.ok) {
+              show((res.body && res.body.error) || "Gagal mengirim. Coba lagi.", false);
+              setStep(1);
+              return null;
+            }
+            return res.body.partial || null;
+          })
+          .catch(function () {
+            return null;
+          });
+        setStep(2);
+        var first = two[0] && two[0].querySelector("input,select,textarea");
+        if (first) first.focus();
+      });
+      back.addEventListener("click", function () {
+        hide();
+        setStep(1);
+      });
+      setStep(1);
+    }
+
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      if (steps && step === 1 && next) {
+        next.click();
+        return;
+      }
+      if (!form.reportValidity()) return;
+      var fd = new FormData(form);
       var id = eventId();
       if (btn) btn.disabled = true;
-      fetch(form.getAttribute("action") || "/lpb-lead", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          _fbp: cookie("_fbp"),
-          _fbc: fbc(),
-          _url: location.href.slice(0, 500),
-          _page: fd.get("_page"),
-          _block: fd.get("_block"),
-          website: fd.get("website") || "",
-          _vid: vid,
-          _eid: id,
-          fields: fields,
-          attribution: attribution,
-        }),
-      })
-        .then(function (r) {
-          return r.json().then(function (j) {
-            return { ok: r.ok, body: j };
-          });
+      hide();
+      Promise.resolve(partial)
+        .then(function (token) {
+          return post(body(fd, { _eid: id, _partial: token || "" }));
         })
         .then(function (res) {
           if (btn) btn.disabled = false;
           if (!res.ok || !res.body.ok) return show((res.body && res.body.error) || "Gagal mengirim. Coba lagi.", false);
           var event = form.getAttribute("data-lpb-form");
-          if (event) {
+          // Leads the server held back (duplicate, too fast…) do not fire the pixel.
+          var counts = res.body.track !== false;
+          if (event && counts) {
             try {
               if (window.fbq) window.fbq("track", event, {}, { eventID: id });
             } catch (e) {}
@@ -168,12 +277,15 @@
               if (window.ttq) window.ttq.track(event === "Lead" ? "SubmitForm" : event, {}, { event_id: id });
             } catch (e) {}
           }
-          try {
-            if (window.gtag) window.gtag("event", "generate_lead", {});
-          } catch (e) {}
-          var blockEl = form.closest("[data-b]");
-          track({ t: "lead", b: blockEl ? blockEl.getAttribute("data-b") : "" });
-          flush();
+          if (counts) {
+            try {
+              if (window.gtag) window.gtag("event", "generate_lead", {});
+            } catch (e) {}
+            var blockEl = form.closest("[data-b]");
+            track({ t: "lead", b: blockEl ? blockEl.getAttribute("data-b") : "" });
+            flush();
+          }
+          partial = null;
           if (res.body.redirect) {
             setTimeout(function () {
               location.href = res.body.redirect;
@@ -181,6 +293,7 @@
             return;
           }
           form.reset();
+          if (steps && next) setStep(1);
           show(res.body.message, true);
         })
         .catch(function () {
@@ -327,6 +440,70 @@
       true
     );
 
+    // Web Vitals from this real visit (LCP, INP, CLS, FCP, TTFB), sent once when
+    // the visitor leaves or hides the page. Same definitions as Google's.
+    (function () {
+      if (!("PerformanceObserver" in window)) return;
+      var v = {};
+      var sent = false;
+      function observe(type, cb, opts) {
+        try {
+          var po = new PerformanceObserver(function (list) {
+            list.getEntries().forEach(cb);
+          });
+          var o = { type: type, buffered: true };
+          for (var k in opts || {}) o[k] = opts[k];
+          po.observe(o);
+        } catch (e) {}
+      }
+      observe("largest-contentful-paint", function (e) {
+        v.LCP = e.startTime;
+      });
+      observe("paint", function (e) {
+        if (e.name === "first-contentful-paint") v.FCP = e.startTime;
+      });
+      var cls = 0;
+      var win = 0;
+      var winStart = 0;
+      var winLast = 0;
+      observe("layout-shift", function (e) {
+        if (e.hadRecentInput) return;
+        if (win && e.startTime - winLast < 1000 && e.startTime - winStart < 5000) win += e.value;
+        else {
+          win = e.value;
+          winStart = e.startTime;
+        }
+        winLast = e.startTime;
+        if (win > cls) cls = win;
+        v.CLS = cls;
+      });
+      observe(
+        "event",
+        function (e) {
+          if (e.interactionId && (!v.INP || e.duration > v.INP)) v.INP = e.duration;
+        },
+        { durationThreshold: 40 }
+      );
+      try {
+        var nav = performance.getEntriesByType("navigation")[0];
+        if (nav && nav.responseStart > 0) v.TTFB = nav.responseStart;
+      } catch (e) {}
+      function send() {
+        if (sent) return;
+        sent = true;
+        ["LCP", "INP", "CLS", "FCP", "TTFB"].forEach(function (k) {
+          if (typeof v[k] !== "number" || !(v[k] >= 0)) return;
+          var val = k === "CLS" ? Math.round(v[k] * 1000) : Math.round(v[k]);
+          track({ t: "vital", l: k, v: Math.min(100000, val) });
+        });
+        flush();
+      }
+      addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "hidden") send();
+      });
+      addEventListener("pagehide", send);
+    })();
+
     // Scroll depth milestones.
     var marks = [25, 50, 75, 100];
     var onDepth = function () {
@@ -458,6 +635,106 @@
       if (!visible || document.hidden || Date.now() < resumeAt) return;
       go((current + 1) % items.length);
     }, every);
+  });
+
+  // "Baru beli" notifications: real buyers from /lpb-sp, shown one by one with
+  // their real order time. Nothing shows when there is no data.
+  document.querySelectorAll("[data-lpb-sp]").forEach(function (host) {
+    var cfg;
+    try {
+      cfg = JSON.parse(host.getAttribute("data-lpb-sp") || "{}");
+    } catch (e) {
+      return;
+    }
+    var mobile = innerWidth < 768;
+    if ((cfg.on === "mobile" && !mobile) || (cfg.on === "desktop" && mobile)) return;
+    try {
+      if (sessionStorage.getItem("lpb_sp_off_" + cfg.b)) return;
+    } catch (e) {}
+    var SOURCE = { shopee: "Shopee", tiktok: "TikTok Shop", tokopedia: "Tokopedia", whatsapp: "WhatsApp", offline: "toko offline", lp: "", other: "" };
+    function ago(t) {
+      var m = Math.floor((Date.now() - t) / 60000);
+      if (m < 10) return "baru saja";
+      if (m < 60) return m + " menit lalu";
+      var h = Math.floor(m / 60);
+      if (h < 24) return h + " jam lalu";
+      var d = Math.floor(h / 24);
+      return d === 1 ? "kemarin" : d + " hari lalu";
+    }
+    function el(tag, cls, text) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text) n.textContent = text;
+      return n;
+    }
+    fetch("/lpb-sp?p=" + encodeURIComponent(cfg.p) + "&b=" + encodeURIComponent(cfg.b))
+      .then(function (r) {
+        return r.ok ? r.json() : null;
+      })
+      .then(function (data) {
+        if (!data || !data.items) return;
+        var queue = [];
+        if (cfg.sum && data.week >= 5) queue.push({ summary: cfg.sum.replace("{jumlah}", String(data.week)) });
+        data.items.forEach(function (it) {
+          queue.push(it);
+        });
+        if (!queue.length) return;
+        host.hidden = false;
+        host.className = "lpb-sp lpb-sp-" + (cfg.pos === "top" ? "top" : "bottom");
+        if (cfg.pos !== "top" && document.querySelector(".lpb-sticky")) host.style.setProperty("--lpb-sp-lift", "76px");
+        var wrap = el("div", "lpb-sp-wrap");
+        host.appendChild(wrap);
+        var shown = 0;
+        var stopped = false;
+        function showNext() {
+          if (stopped || shown >= cfg.max || !queue.length) return;
+          var it = queue[shown % queue.length];
+          shown++;
+          var toast = el("div", "lpb-sp-toast");
+          toast.setAttribute("role", "status");
+          toast.setAttribute("style", host.getAttribute("style") || "");
+          toast.style.removeProperty("--lpb-sp-lift");
+          var txt = el("span", "lpb-sp-txt");
+          if (it.summary) {
+            toast.appendChild(el("span", "lpb-sp-ava", "\u2713"));
+            txt.appendChild(el("b", "", it.summary));
+          } else {
+            toast.appendChild(el("span", "lpb-sp-ava", (it.n || "?").charAt(0).toUpperCase()));
+            txt.appendChild(el("b", "", it.n));
+            if (it.c) txt.appendChild(document.createTextNode(" dari " + it.c));
+            txt.appendChild(document.createTextNode(" " + (it.k === "lead" ? cfg.lv : cfg.bv) + (it.pr ? " " : "")));
+            if (it.pr) txt.appendChild(el("b", "", it.pr));
+            var via = cfg.src && SOURCE[it.s] ? " \u00b7 via " + SOURCE[it.s] : "";
+            txt.appendChild(el("small", "", ago(it.t) + via));
+          }
+          toast.appendChild(txt);
+          var x = el("button", "lpb-sp-x", "\u00d7");
+          x.type = "button";
+          x.setAttribute("aria-label", "Tutup notifikasi");
+          x.addEventListener("click", function () {
+            stopped = true;
+            toast.remove();
+            try {
+              sessionStorage.setItem("lpb_sp_off_" + cfg.b, "1");
+            } catch (e) {}
+          });
+          toast.appendChild(x);
+          wrap.innerHTML = "";
+          wrap.appendChild(toast);
+          requestAnimationFrame(function () {
+            toast.classList.add("is-on");
+          });
+          setTimeout(function () {
+            toast.classList.remove("is-on");
+            setTimeout(function () {
+              if (toast.parentNode) toast.remove();
+            }, 400);
+          }, cfg.dur * 1000);
+          setTimeout(showNext, cfg.gap * 1000);
+        }
+        setTimeout(showNext, cfg.d0 * 1000);
+      })
+      .catch(function () {});
   });
 
   // Sticky CTA: show after the visitor scrolls past N% of the page.

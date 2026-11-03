@@ -18,6 +18,8 @@ import {
   type RenderCtx,
 } from "./components";
 import { LeadFormBlock } from "./lead-form";
+import { FaqBlock, TestimonialBlock } from "./proof";
+import { SocialProofBlock } from "./social-proof";
 
 // Props arrive as JSON from the database, so each render takes `any` here and
 // relies on the field defaults defined in config.tsx.
@@ -39,6 +41,9 @@ export const BLOCK_RENDERS: Record<string, BlockRender> = {
   StickyCta: StickyCtaBlock,
   Section: SectionBlock,
   LeadForm: LeadFormBlock,
+  Testimonial: TestimonialBlock,
+  Faq: FaqBlock,
+  SocialProof: SocialProofBlock,
 };
 
 /** Block types holding a nested slot, and the prop name of that slot. */

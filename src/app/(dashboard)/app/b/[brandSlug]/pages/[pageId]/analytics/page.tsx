@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download, Flame, MousePointerClick, Sparkles, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Download, Flame, Gauge, MousePointerClick, Sparkles, TriangleAlert } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireBrandBySlug } from "@/lib/auth";
 import { pageBlocks, pageBy, pageCtas, pageDaily, pageScroll, pageSummary, readAnalyticsFilters } from "@/lib/analytics/queries";
@@ -65,6 +65,11 @@ export default async function PageAnalytics({ params, searchParams }: PageProps<
           <p className="text-sm text-muted-foreground">/{page.slug}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href={`/app/b/${brand.slug}/pages/${page.id}/speed`}>
+              <Gauge className="size-4" /> Kecepatan
+            </Link>
+          </Button>
           <Button asChild variant="outline">
             <Link href={`/app/b/${brand.slug}/pages/${page.id}/optimizer`}>
               <Sparkles className="size-4" /> AI Optimizer

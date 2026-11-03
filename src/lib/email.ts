@@ -35,7 +35,7 @@ export function notifyNewLead(leadId: string): void {
       include: { brand: { include: { notifyRecipients: { where: { confirmedAt: { not: null } } } } }, page: { select: { title: true, slug: true } } },
     });
     const to = lead?.brand.notifyRecipients.map((r) => r.email) ?? [];
-    if (!lead || to.length === 0 || lead.status === "SPAM") return;
+    if (!lead || to.length === 0 || lead.status === "SPAM" || lead.status === "SUSPECT" || lead.status === "PARTIAL") return;
     // A flood of form posts must not turn into a flood of mail from scail.id.
     if (!rateLimit(`lead-mail:${lead.brandId}`, 60, 60 * 60_000).ok) {
       console.warn("lead email skipped: hourly cap reached", lead.brandId);

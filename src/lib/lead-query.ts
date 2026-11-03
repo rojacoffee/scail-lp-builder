@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { isCalendarDate } from "@/lib/dates";
-import { LEAD_STATUSES, type LeadStatusValue } from "@/lib/lead-status";
+import { HIDDEN_LEAD_STATUSES, LEAD_STATUSES, type LeadStatusValue } from "@/lib/lead-status";
 
 export type LeadFilters = { status: LeadStatusValue | null; q: string; page: string; from: string; to: string };
 
@@ -17,9 +17,9 @@ export function readLeadFilters(sp: Record<string, string | string[] | undefined
   };
 }
 
-/** Prisma filter for a brand's leads. Spam is hidden unless asked for explicitly. */
+/** Prisma filter for a brand's leads. Spam and held leads are hidden unless asked for explicitly. */
 export function leadWhere(brandId: string, f: LeadFilters): Prisma.LeadWhereInput {
-  const where: Prisma.LeadWhereInput = { brandId, status: f.status ?? { not: "SPAM" } };
+  const where: Prisma.LeadWhereInput = { brandId, status: f.status ?? { notIn: [...HIDDEN_LEAD_STATUSES] } };
   if (f.page) where.pageId = f.page;
   if (f.q) {
     const digits = f.q.replace(/\D/g, "");

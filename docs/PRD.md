@@ -1113,3 +1113,23 @@ Langkah migrasi Niera:
 ## 15. Pertanyaan terbuka
 
 Belum ada.
+
+---
+
+## 16. v1.3 Fitur konversi (2026-11-03)
+
+Dari riset testimoni Scalev, OrderOnline, Taroo, Unbounce, Leadpages, dan page builder Shopify. Checkout/COD dan CS rotator belum termasuk.
+
+| Fitur | Isi | Catatan |
+|---|---|---|
+| Block **Testimoni** | Kartu nama, keterangan, bintang, foto/screenshot. Tampilan tumpuk, geser, atau 2 kolom | HTML biasa, tanpa JS |
+| Block **FAQ** | `<details>` per pertanyaan, gaya garis atau kartu | Tanpa JS |
+| Block **Notifikasi pembeli** + menu **Lead → Data pembeli** | Pembeli asli dari import Shopee/TikTok (.xlsx/.csv, kolom ditebak otomatis), input manual, opsional lead form LP. Runtime ambil `/lpb-sp`, tampilkan satu per satu | Hanya nama, kota, produk, waktu disimpan. Nama disamarkan di server ("Rina S."). Waktu tampil sesuai waktu order asli (keputusan: data pembeli harus asli, tidak dikarang) |
+| **Anti spam form** (Pengaturan) | Batas per nomor/jam (default 1), per jaringan/jam (default 10, longgar karena CGNAT operator), minimal detik isi (3), minimal huruf nama (2), daftar blokir nomor + pengirim (HMAC IP, IP asli tidak disimpan) | Lead ditahan masuk status **Ditahan** (SUSPECT): tidak email, webhook, CAPI, pixel browser. Tombol Loloskan / Blokir pengirim di detail lead. Honeypot tetap SPAM diam-diam |
+| **Form 2 langkah** | Setting di block Form lead. Langkah 1 disimpan sebagai lead **Belum selesai** (PARTIAL) saat Lanjut; submit akhir melengkapi lead yang sama (token HMAC) | Tanpa JS semua isian tampil sekaligus |
+| **Webhook** (Pengaturan) | Maks 3 per brand. Event `lead.created`, opsional `lead.partial`. JSON + header `X-Scail-Signature: t=..,v1=HMAC-SHA256(secret, "t.body")`. Retry 0/10/60 dtk, log 50 terakhir. Panduan Google Sheets (Apps Script) | Hanya https publik; IP privat/CGNAT ditolak saat cek URL dan saat DNS lookup (anti DNS rebinding). Redirect tidak diikuti, 3xx dianggap terkirim (Apps Script) |
+| **Cek kecepatan** (editor) | Pemeriksaan isi: gambar teratas belum "muat langsung", terlalu banyak gambar/video, pixel > 3, script di head | Bukan pengukuran |
+| **Tes PageSpeed** (Analytics halaman → Kecepatan) | Google PSI mobile untuk live, atau draft lewat link bertanda tangan 15 menit `/__lpb-speed/<token>` di host brand. Maks 30 tes/brand/hari | Butuh `PAGESPEED_API_KEY` di .env (tanpa key, kuota anonim Google selalu penuh) |
+| **Kecepatan pengunjung asli** | Runtime kirim LCP, INP, CLS, FCP, TTFB (event `vital`) saat halaman ditutup. Dashboard p75 HP vs desktop | Definisi sama dengan Web Vitals Google |
+
+Skema: `LeadStatus` + PARTIAL, SUSPECT; `Lead.flagReason`, `Lead.ipHash`; `Brand.leadGuard` (JSON); model `Webhook`, `WebhookDelivery`, `BuyerProof`, `SpeedTest`.

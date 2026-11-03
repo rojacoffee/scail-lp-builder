@@ -150,7 +150,7 @@ async function insertVerifiedLeads(claims: EventRow[], pageId: string, visitorId
   const countedSince = new Date(since.getTime() - 10 * 60_000);
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lead:${pageId}:${visitorId}`}))`;
-    const stored = await tx.lead.count({ where: { pageId, visitorId, status: { not: "SPAM" }, createdAt: { gte: since } } });
+    const stored = await tx.lead.count({ where: { pageId, visitorId, status: { notIn: ["SPAM", "SUSPECT", "PARTIAL"] }, updatedAt: { gte: since } } });
     if (stored === 0) return;
     const counted = await tx.$queryRaw<{ n: bigint }[]>`
       SELECT count(*) AS n FROM analytics.events WHERE page_id = ${pageId} AND visitor_id = ${visitorId} AND type = 'lead' AND ts >= ${countedSince}`;

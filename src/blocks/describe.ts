@@ -17,6 +17,9 @@ const TYPE_LABEL: Record<string, string> = {
   StickyCta: "Tombol melayang",
   Section: "Section",
   LeadForm: "Form lead",
+  Testimonial: "Testimoni",
+  Faq: "FAQ",
+  SocialProof: "Notifikasi pembeli",
 };
 
 const clip = (s: unknown, n = 48) => {
@@ -35,6 +38,8 @@ export function describeBlock(b: BlockData): string {
     : b.type === "Gallery" ? `${((p.items as unknown[]) ?? []).length} gambar`
     : b.type === "Heading" || b.type === "Text" ? clip(p.text)
     : b.type === "LeadForm" ? clip(p.title)
+    : b.type === "Testimonial" ? `${((p.items as unknown[]) ?? []).length} testimoni`
+    : b.type === "Faq" ? `${((p.items as unknown[]) ?? []).length} pertanyaan`
     : "";
   return detail ? `${type}: ${detail}` : type;
 }
