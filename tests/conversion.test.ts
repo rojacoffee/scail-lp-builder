@@ -168,3 +168,21 @@ describe("xlsx import limits", () => {
     expect(res).toEqual({ error: expect.stringContaining("terlalu besar") });
   });
 });
+
+describe("xlsx import limits (lying zip directory)", () => {
+  it("counts real inflated bytes, not the declared size", async () => {
+    const JSZip = (await import("jszip")).default;
+    const { readSheet } = await import("@/lib/buyers");
+    const zip = new JSZip();
+    zip.file("xl/worksheets/sheet1.xml", "a".repeat(45 * 1024 * 1024));
+    const buf = Buffer.from(await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+    // Rewrite every declared uncompressed size (local + central headers) to 10 bytes.
+    for (let i = 0; i < buf.length - 4; i++) {
+      const sig = buf.readUInt32LE(i);
+      if (sig === 0x04034b50) buf.writeUInt32LE(10, i + 22);
+      if (sig === 0x02014b50) buf.writeUInt32LE(10, i + 24);
+    }
+    const res = await readSheet(new File([new Uint8Array(buf)], "liar.xlsx"));
+    expect("error" in res).toBe(true);
+  });
+});

@@ -22,8 +22,8 @@ export const MAX_BUYERS_PER_BRAND = 50_000;
 export const MAX_IMPORT_ROWS = 20_000;
 // Server actions accept up to 4 MB (next.config.ts); an export of a few thousand orders is far below that.
 export const MAX_IMPORT_BYTES = 3.5 * 1024 * 1024;
-// .xlsx is a zip: a small file can expand to gigabytes. Checked from the zip
-// directory before anything is decompressed.
+// .xlsx is a zip: a small file can expand to gigabytes. Every entry is
+// inflated once with a byte budget before ExcelJS sees the file.
 const MAX_XLSX_UNZIPPED = 40 * 1024 * 1024;
 const MAX_XLSX_ENTRY = 30 * 1024 * 1024;
 const MAX_XLSX_ENTRIES = 300;
@@ -31,20 +31,35 @@ const MAX_XLSX_ENTRIES = 300;
 async function xlsxTooBig(buf: Buffer): Promise<string | null> {
   let zip: JSZip;
   try {
-    zip = await JSZip.loadAsync(buf, { createFolders: false });
+    zip = await JSZip.loadAsync(buf, { createFolders: false, checkCRC32: true });
   } catch {
     return "File Excel tidak bisa dibaca. Simpan ulang sebagai .xlsx atau .csv.";
   }
-  const entries = Object.values(zip.files);
+  const entries = Object.values(zip.files).filter((e) => !e.dir);
   if (entries.length > MAX_XLSX_ENTRIES) return "Isi file Excel tidak wajar. Simpan ulang sebagai .csv.";
+  const tooBig = "Isi file Excel terlalu besar. Pecah jadi beberapa file, atau simpan sebagai .csv.";
+  // Count the bytes that really come out (declared sizes in a zip can lie),
+  // stopping an entry as soon as it passes the budget.
   let total = 0;
   for (const e of entries) {
-    // Declared size from the zip directory (JSZip keeps it on the internal _data).
-    const size = Number((e as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0);
-    if (!Number.isFinite(size) || size > MAX_XLSX_ENTRY) return "Isi file Excel terlalu besar. Pecah jadi beberapa file, atau simpan sebagai .csv.";
-    total += size;
+    const over = await new Promise<boolean>((resolve) => {
+      let size = 0;
+      const stream = e.nodeStream("nodebuffer");
+      stream.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        total += chunk.length;
+        if (size > MAX_XLSX_ENTRY || total > MAX_XLSX_UNZIPPED) {
+          stream.pause();
+          stream.removeAllListeners();
+          resolve(true);
+        }
+      });
+      stream.on("end", () => resolve(false));
+      stream.on("error", () => resolve(true));
+    });
+    if (over) return tooBig;
   }
-  return total > MAX_XLSX_UNZIPPED ? "Isi file Excel terlalu besar. Pecah jadi beberapa file, atau simpan sebagai .csv." : null;
+  return null;
 }
 
 /* ----------------------------------------------------------------- parsing */

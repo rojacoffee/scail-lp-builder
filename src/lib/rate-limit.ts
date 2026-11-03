@@ -128,7 +128,8 @@ if (typeof setInterval !== "undefined") {
 // Lead forms: per-IP and per-brand buckets, so a flood against one brand cannot
 // block forms on other brands. The global ceiling only guards the server itself.
 export function leadFormRateLimit(ip: string, brandId: string): { ok: boolean; retryAfterMs: number } {
-  const byIp = rateLimit(`lead-ip:${ip}`, 5, 60_000);
+  // Two-step forms post twice per lead, and mobile carriers share one IP among many people.
+  const byIp = rateLimit(`lead-ip:${ip}`, 10, 60_000);
   if (!byIp.ok) return { ok: false, retryAfterMs: byIp.retryAfterMs };
   const byBrand = rateLimit(`lead-brand:${brandId}`, 60, 60_000);
   if (!byBrand.ok) return { ok: false, retryAfterMs: byBrand.retryAfterMs };
