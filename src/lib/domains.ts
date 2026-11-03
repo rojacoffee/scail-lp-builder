@@ -26,7 +26,7 @@ export function normalizeHostname(input: string, opts: { allowWww?: boolean } = 
     return { error: "Format domain tidak valid." };
   }
   const p = parse(host);
-  if (p.isIp || !p.domain || !p.isIcann || !p.publicSuffix) return { error: "Domain tidak valid. Contoh: nierastudio.id atau lp.nierastudio.id" };
+  if (p.isIp || !p.domain || !p.isIcann || !p.publicSuffix) return { error: "Domain tidak valid. Contoh: brandkamu.com atau lp.brandkamu.com" };
   const root = (process.env.ROOT_DOMAIN ?? "scail.id").toLowerCase();
   if (p.domain === root) return { error: `Subdomain ${root} sudah otomatis tersedia, tidak perlu ditambahkan.` };
   if (host.length > 200) return { error: "Domain terlalu panjang." };
@@ -349,7 +349,7 @@ export async function addSaasDomain(brandId: string, input: string, homePageId: 
   const n = normalizeHostname(input, { allowWww: true });
   if ("error" in n) return n;
   if (n.hostname === n.zoneName) {
-    return { error: "Mode CNAME hanya untuk subdomain (mis. promo.nierastudio.id atau www.nierastudio.id). Untuk domain utama, pakai mode Nameserver." };
+    return { error: "Mode CNAME hanya untuk subdomain (mis. promo.brandkamu.com atau www.brandkamu.com). Untuk domain utama, pakai mode Nameserver." };
   }
   if (await prisma.domain.findUnique({ where: { hostname: n.hostname } })) return { error: "Domain ini sudah terdaftar." };
   const count = await prisma.domain.count({ where: { brandId, status: { not: "REMOVED" } } });

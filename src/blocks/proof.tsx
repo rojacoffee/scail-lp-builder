@@ -34,8 +34,8 @@ export const TESTIMONIAL_DEFAULTS: TestimonialProps = {
   title: "Kata mereka yang sudah beli",
   titleColor: "",
   items: [
-    { image: null, name: "Rina", meta: "Bandung · beli di Shopee", rating: 5, text: "Bahannya adem, jahitannya rapi. Sudah order kedua kalinya." },
-    { image: null, name: "Dewi", meta: "Surabaya · beli via WhatsApp", rating: 5, text: "Pengiriman cepat, adminnya ramah banget." },
+    { image: null, name: "Nama pembeli", meta: "Kota · beli di Shopee", rating: 5, text: "Produknya sesuai foto dan kualitasnya bagus. Sudah order kedua kalinya." },
+    { image: null, name: "Nama pembeli", meta: "Kota · beli via WhatsApp", rating: 5, text: "Pengiriman cepat, adminnya ramah banget." },
   ],
   layout: "list",
   imageStyle: "full",

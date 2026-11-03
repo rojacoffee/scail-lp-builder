@@ -43,7 +43,7 @@ export function CreateBrandForm({ loginUrl, rootDomain, accounts }: { loginUrl: 
           <Input
             id="name"
             name="name"
-            placeholder="Niera Studio"
+            placeholder="Nama Brand"
             required
             onChange={(e) => {
               if (!slug || slug === e.target.dataset.prev) {
@@ -57,7 +57,7 @@ export function CreateBrandForm({ loginUrl, rootDomain, accounts }: { loginUrl: 
         <div className="space-y-2">
           <Label htmlFor="slug">Subdomain</Label>
           <div className="flex items-center rounded-md border focus-within:ring-2 focus-within:ring-ring/50">
-            <input id="slug" name="slug" value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} required className="h-9 min-w-0 flex-1 bg-transparent px-3 text-sm outline-none" placeholder="niera" />
+            <input id="slug" name="slug" value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} required className="h-9 min-w-0 flex-1 bg-transparent px-3 text-sm outline-none" placeholder="namabrand" />
             <span className="pr-3 text-sm text-muted-foreground">.{rootDomain}</span>
           </div>
         </div>

@@ -31,7 +31,7 @@ export default async function BuyersPage({ params, searchParams }: PageProps<"/a
       <div>
         <h1 className="text-lg font-semibold text-ink">Data pembeli</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">
-          Pembeli asli dari Shopee, TikTok Shop, WhatsApp, atau toko offline. Dipakai block <b>Notifikasi pembeli</b> (&quot;Rina S. dari Bandung baru beli…&quot;). Di
+          Pembeli asli dari Shopee, TikTok Shop, WhatsApp, atau toko offline. Dipakai block <b>Notifikasi pembeli</b> (&quot;Nama P. dari Kota baru beli…&quot;). Di
           halaman, nama disamarkan dan waktu order ditampilkan sesuai data. Yang disimpan hanya nama, kota, produk, dan waktu order.
         </p>
       </div>

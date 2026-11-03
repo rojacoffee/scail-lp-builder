@@ -86,7 +86,7 @@ export function AddDomainForm({ brandId, pages, saasEnabled }: { brandId: string
           <Input
             id="hostname"
             name="hostname"
-            placeholder={mode === "ns" ? "nierastudio.id atau promo.nierastudio.id" : "promo.nierastudio.id atau www.nierastudio.id"}
+            placeholder={mode === "ns" ? "brandkamu.com atau promo.brandkamu.com" : "promo.brandkamu.com atau www.brandkamu.com"}
             autoCapitalize="none"
             spellCheck={false}
             required
@@ -105,9 +105,9 @@ export function AddDomainForm({ brandId, pages, saasEnabled }: { brandId: string
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        Halaman lain tetap bisa dibuka dengan link yang sama, mis. domain-kamu.id/order-niera.
+        Halaman lain tetap bisa dibuka dengan link yang sama, mis. brandkamu.com/promo.
         {mode === "ns"
-          ? " Nameserver yang diganti selalu milik domain utamanya (mis. nierastudio.id), walaupun yang dipakai subdomain. Jangan dicampur dengan nameserver lama."
+          ? " Nameserver yang diganti selalu milik domain utamanya (mis. brandkamu.com), walaupun yang dipakai subdomain. Jangan dicampur dengan nameserver lama."
           : " Domain utama dan email tidak tersentuh."}
       </p>
       {state?.error ? <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{state.error}</p> : null}

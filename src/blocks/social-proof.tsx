@@ -79,9 +79,9 @@ export function SocialProofBlock(p: SocialProofProps, ctx: RenderCtx) {
       <div className="lpb-sp-edit">
         <span className="lpb-sticky-tag">Notifikasi pembeli (melayang di {p.position === "top" ? "atas" : "bawah"} layar). Contoh tampilan:</span>
         <div className="lpb-sp-toast is-on" style={style}>
-          <span className="lpb-sp-ava" aria-hidden="true">R</span>
+          <span className="lpb-sp-ava" aria-hidden="true">N</span>
           <span className="lpb-sp-txt">
-            <b>Rina S.</b> dari Bandung {p.buyVerb || "baru beli"} <b>{(p.productFilter || "produk kamu").split(",")[0].trim()}</b>
+            <b>Nama P.</b> dari Kota {p.buyVerb || "baru beli"} <b>{(p.productFilter || "Nama produk").split(",")[0].trim()}</b>
             <small>12 menit lalu{p.showSource !== false ? " · via Shopee" : ""}</small>
           </span>
         </div>

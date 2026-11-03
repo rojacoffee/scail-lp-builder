@@ -190,9 +190,9 @@ export function BuyerAddForm({ brandId }: { brandId: string }) {
         });
       }}
     >
-      <div className="space-y-1"><Label htmlFor="b-name">Nama *</Label><Input id="b-name" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="Rina Sulistya" /></div>
-      <div className="space-y-1"><Label htmlFor="b-city">Kota</Label><Input id="b-city" value={v.city} onChange={(e) => setV({ ...v, city: e.target.value })} placeholder="Bandung" /></div>
-      <div className="space-y-1"><Label htmlFor="b-product">Produk</Label><Input id="b-product" value={v.product} onChange={(e) => setV({ ...v, product: e.target.value })} placeholder="Gamis Kanaya" /></div>
+      <div className="space-y-1"><Label htmlFor="b-name">Nama *</Label><Input id="b-name" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="Nama pembeli" /></div>
+      <div className="space-y-1"><Label htmlFor="b-city">Kota</Label><Input id="b-city" value={v.city} onChange={(e) => setV({ ...v, city: e.target.value })} placeholder="Kota pembeli" /></div>
+      <div className="space-y-1"><Label htmlFor="b-product">Produk</Label><Input id="b-product" value={v.product} onChange={(e) => setV({ ...v, product: e.target.value })} placeholder="Nama produk" /></div>
       <div className="space-y-1">
         <Label htmlFor="b-source">Sumber</Label>
         <select id="b-source" className={selectCls} value={v.source} onChange={(e) => setV({ ...v, source: e.target.value })}>

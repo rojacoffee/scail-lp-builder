@@ -28,7 +28,7 @@ export function DomainGuide({ mode }: { mode: "ns" | "cname" }) {
         <p className="text-sm font-medium text-ink">Panduan mode CNAME (khusus subdomain, DNS tetap di provider lama)</p>
         <ol className="space-y-4">
           <Step n={1} title="Tentukan subdomain">
-            Misalnya <span className="font-mono">promo.nierastudio.id</span> atau <span className="font-mono">www.nierastudio.id</span>. Domain utama dan email
+            Misalnya <span className="font-mono">promo.brandkamu.com</span> atau <span className="font-mono">www.brandkamu.com</span>. Domain utama dan email
             tidak berubah sama sekali.
           </Step>
           <Step n={2} title="Masukkan subdomain di form ini">
@@ -48,7 +48,7 @@ export function DomainGuide({ mode }: { mode: "ns" | "cname" }) {
       <p className="text-sm font-medium text-ink">Panduan mode nameserver (domain utama atau subdomain)</p>
       <ol className="space-y-4">
         <Step n={1} title="Masukkan domain yang mau dipakai">
-          Bisa domain utama (<span className="font-mono">nierastudio.id</span>) atau subdomain (<span className="font-mono">promo.nierastudio.id</span>). Untuk
+          Bisa domain utama (<span className="font-mono">brandkamu.com</span>) atau subdomain (<span className="font-mono">promo.brandkamu.com</span>). Untuk
           subdomain pun, yang diganti tetap nameserver domain utamanya.
         </Step>
         <Step n={2} title="Cek record DNS lama">
@@ -68,7 +68,7 @@ export function DomainGuide({ mode }: { mode: "ns" | "cname" }) {
         </Step>
         <Step n={4} title="Tunggu lalu klik Cek status">
           Biasanya 5 menit sampai beberapa jam, paling lama 24 jam. Setelah aktif, SSL (https) terpasang otomatis dan semua halaman bisa dibuka di domain ini
-          dengan link yang sama, mis. <span className="font-mono">nierastudio.id/order-niera</span>.
+          dengan link yang sama, mis. <span className="font-mono">brandkamu.com/promo</span>.
         </Step>
         <Step n={5} title="Ganti link di iklan">
           Pakai menu Cek tracking &amp; link iklan di halaman untuk membuat link baru dengan domain ini. Link lama di{" "}

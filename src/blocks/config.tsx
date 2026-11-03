@@ -420,7 +420,7 @@ export const puckConfig: Config = {
           arrayFields: {
             image: imageField("Foto / screenshot chat (opsional)"),
             name: { type: "text", label: "Nama" },
-            meta: { type: "text", label: "Keterangan kecil", placeholder: "mis. Bandung · beli di Shopee" },
+            meta: { type: "text", label: "Keterangan kecil", placeholder: "mis. Kota · beli di Shopee" },
             rating: { type: "select", label: "Bintang", options: [opt(5, "5"), opt(4, "4"), opt(3, "3"), opt(0, "Tanpa bintang")] },
             text: { type: "textarea", label: "Isi testimoni" },
           },
