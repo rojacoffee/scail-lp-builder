@@ -141,3 +141,30 @@ describe("speed checks", () => {
     expect(speedChecks(data, { trackers: 1, headScripts: 0 })).toEqual([]);
   });
 });
+
+describe("webhook address check (IPv6 forms)", () => {
+  it("judges embedded IPv4 and only allows global unicast", () => {
+    for (const ip of ["::ffff:7f00:1", "::ffff:127.0.0.1", "::ffff:a9fe:a9fe", "64:ff9b::7f00:1", "2002:7f00:1::", "2001:0:4136:e378::1", "::7f00:1", "fe80::1", "fd12::1", "ff02::1", "2001:db8::1", "100::1"]) {
+      expect(isPrivateAddress(ip), ip).toBe(true);
+    }
+    for (const ip of ["2606:4700:4700::1111", "2404:6800:4003:c00::64", "::ffff:8.8.8.8", "64:ff9b::808:808"]) {
+      expect(isPrivateAddress(ip), ip).toBe(false);
+    }
+    expect("error" in checkWebhookUrl("https://[::ffff:127.0.0.1]/x")).toBe(true);
+    expect("error" in checkWebhookUrl("https://[::ffff:7f00:1]/x")).toBe(true);
+    expect("error" in checkWebhookUrl("https://[2606:4700:4700::1111]/x")).toBe(false);
+  });
+});
+
+describe("xlsx import limits", () => {
+  it("refuses a zip that expands too far before parsing it", async () => {
+    const JSZip = (await import("jszip")).default;
+    const { readSheet } = await import("@/lib/buyers");
+    const zip = new JSZip();
+    zip.file("xl/worksheets/sheet1.xml", "a".repeat(45 * 1024 * 1024));
+    const buf = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+    expect(buf.length).toBeLessThan(1024 * 1024);
+    const res = await readSheet(new File([new Uint8Array(buf)], "bomb.xlsx"));
+    expect(res).toEqual({ error: expect.stringContaining("terlalu besar") });
+  });
+});

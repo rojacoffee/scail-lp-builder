@@ -51,7 +51,7 @@ export const FLAG_LABEL: Record<string, string> = {
 export async function guardReason(
   guard: LeadGuard,
   brandId: string,
-  input: { phone: string | null; ipHash: string | null; fillMs: number | null; excludeLeadId?: string | null },
+  input: { phone: string | null; ipHash: string | null; fillMs: number | null; excludeLeadId?: string | null; countPartial?: boolean },
 ): Promise<string | null> {
   if (!guard.enabled) return null;
   if (input.phone && guard.blockedPhones.includes(input.phone)) return "blocked_phone";
@@ -59,7 +59,8 @@ export async function guardReason(
   if (guard.minFillSeconds > 0 && input.fillMs !== null && input.fillMs < guard.minFillSeconds * 1000) return "too_fast";
   const since = new Date(Date.now() - 60 * 60_000);
   const notThis = input.excludeLeadId ? { id: { not: input.excludeLeadId } } : {};
-  const counted = { status: { notIn: ["SPAM" as const, "PARTIAL" as const] } };
+  // Step-1 posts count too when judging another step-1 post, so a flood of partials is held as well.
+  const counted = { status: { notIn: input.countPartial ? ["SPAM" as const] : ["SPAM" as const, "PARTIAL" as const] } };
   if (guard.perPhonePerHour > 0 && input.phone) {
     const n = await prisma.lead.count({ where: { brandId, phone: input.phone, createdAt: { gte: since }, ...counted, ...notThis } });
     if (n >= guard.perPhonePerHour) return "duplicate_phone";

@@ -31,6 +31,7 @@ const fmtDate = (d: Date | null) => (d ? d.toLocaleString("id-ID", { timeZone: "
 export async function previewBuyerImportAction(brandId: string, formData: FormData): Promise<Preview> {
   const r = await brandFor(brandId);
   if (!r) return { error: "Tidak diizinkan." };
+  if (!rateLimit(`buyer-read:${brandId}`, 60, 10 * 60_000).ok) return { error: "Terlalu sering. Coba lagi beberapa menit lagi." };
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "Pilih file dulu." };
   const sheet = await readSheet(file);
@@ -53,6 +54,7 @@ const CommitInput = z.object({
 export async function commitBuyerImportAction(brandId: string, formData: FormData): Promise<Preview & { ok?: string; imported?: number }> {
   const r = await brandFor(brandId);
   if (!r) return { error: "Tidak diizinkan." };
+  if (!rateLimit(`buyer-read:${brandId}`, 60, 10 * 60_000).ok) return { error: "Terlalu sering. Coba lagi beberapa menit lagi." };
   const parsed = CommitInput.safeParse(Object.fromEntries([...formData.entries()].filter(([k]) => k !== "file")));
   if (!parsed.success) return { error: "Pilihan kolom tidak valid." };
   const file = formData.get("file");

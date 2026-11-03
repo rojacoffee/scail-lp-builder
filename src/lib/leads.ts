@@ -156,26 +156,29 @@ export async function submitLead(site: string, ip: string, sub: LeadSubmission, 
 
   if (partial) {
     // Step 1 only: keep the contact so the team can follow up if step 2 never comes.
-    const blocked = guard.enabled && ((phone && guard.blockedPhones.includes(phone)) || (ipHash && guard.blockedIpHashes.includes(ipHash)));
+    // Back and "Lanjut" again: update the same partial lead.
+    const againId = partialLeadId(sub.partialToken);
+    const again = againId ? await prisma.lead.findFirst({ where: { id: againId, brandId: brand.id, pageId: page.id, status: "PARTIAL" }, select: { id: true } }) : null;
+    // Same rules as a full submission; held step-1 leads are not sent anywhere.
+    const reason = isSpam ? null : await guardReason(guard, brand.id, { phone, ipHash, fillMs: sub.fillMs, excludeLeadId: again?.id ?? null, countPartial: true });
     const data = {
       pageVersionId: page.publishedVersion.id,
       fields: { values: clean, labels, blockId: sub.block },
       name,
       phone,
       email,
-      status: isSpam || blocked ? ("SPAM" as const) : ("PARTIAL" as const),
+      status: isSpam ? ("SPAM" as const) : reason ? ("SUSPECT" as const) : ("PARTIAL" as const),
+      flagReason: reason,
       attribution: sub.attribution,
       visitorId: sub.visitorId,
       ipHash,
     };
-    // Back and "Lanjut" again: update the same partial lead.
-    const againId = partialLeadId(sub.partialToken);
-    const again = againId ? await prisma.lead.findFirst({ where: { id: againId, brandId: brand.id, pageId: page.id, status: "PARTIAL" }, select: { id: true } }) : null;
     const lead = again
       ? await prisma.lead.update({ where: { id: again.id }, data })
       : await prisma.lead.create({ data: { brandId: brand.id, pageId: page.id, ...data } });
-    if (!isSpam && !blocked && !again) sendLeadWebhooks(brand.id, "lead.partial", lead.id);
-    return { ...success, partial: partialToken(lead.id) };
+    if (data.status === "PARTIAL" && !again) sendLeadWebhooks(brand.id, "lead.partial", lead.id);
+    // A held step 1 gets no token, so step 2 creates its own lead and is judged again.
+    return { ...success, partial: data.status === "PARTIAL" ? partialToken(lead.id) : undefined };
   }
 
   // Completing a step-1 lead: same brand, page and form, still waiting for step 2.

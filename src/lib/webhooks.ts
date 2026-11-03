@@ -22,24 +22,55 @@ export function newWebhookSecret(): string {
   return `whsec_${randomBytes(24).toString("base64url")}`;
 }
 
-/** Only public https endpoints. Private, loopback, link-local and CGNAT (Tailscale) ranges are refused. */
+function privateV4(ip: string): boolean {
+  const [a, b] = ip.split(".").map(Number);
+  return (
+    a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) || a >= 224
+  );
+}
+
+/** Eight 16-bit groups of an IPv6 address (a dotted IPv4 tail is folded in), or null if malformed. */
+function v6Groups(ip: string): number[] | null {
+  let s = ip.toLowerCase().replace(/%.*$/, "");
+  const tail = s.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (tail) {
+    if (isIP(tail[1]) !== 4) return null;
+    const [a, b, c, d] = tail[1].split(".").map(Number);
+    s = s.slice(0, -tail[1].length) + `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = s.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const rest = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const fill = halves.length === 2 ? 8 - head.length - rest.length : 0;
+  if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
+  const groups = [...head, ...Array(fill).fill("0"), ...rest].map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN));
+  return groups.length === 8 && groups.every((g) => Number.isFinite(g)) ? groups : null;
+}
+
+const v4From = (hi: number, lo: number) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+
+/**
+ * Only public addresses may receive webhooks. IPv4: private, loopback,
+ * link-local, CGNAT (Tailscale), multicast refused. IPv6: only global unicast
+ * (2000::/3); addresses carrying an IPv4 inside (mapped, compatible, NAT64,
+ * 6to4, Teredo) are judged by that IPv4.
+ */
 export function isPrivateAddress(ip: string): boolean {
   const v = isIP(ip);
-  if (v === 4) {
-    const [a, b] = ip.split(".").map(Number);
-    return (
-      a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19)) || a >= 224
-    );
-  }
-  if (v === 6) {
-    const s = ip.toLowerCase();
-    if (s === "::" || s === "::1") return true;
-    const mapped = s.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isPrivateAddress(mapped[1]);
-    return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(s);
-  }
-  return true;
+  if (v === 4) return privateV4(ip);
+  if (v !== 6) return true;
+  const g = v6Groups(ip);
+  if (!g) return true;
+  const zeros = (n: number) => g.slice(0, n).every((x) => x === 0);
+  if (zeros(5) && g[5] === 0xffff) return privateV4(v4From(g[6], g[7])); // ::ffff:a.b.c.d
+  if (zeros(6)) return true; // ::, ::1, ::a.b.c.d (deprecated compat)
+  if (g[0] === 0x64 && g[1] === 0xff9b) return privateV4(v4From(g[6], g[7])); // NAT64
+  if (g[0] === 0x2002) return privateV4(v4From(g[1], g[2])); // 6to4
+  if (g[0] === 0x2001 && g[1] === 0) return true; // Teredo
+  if (g[0] === 0x2001 && g[1] === 0xdb8) return true; // documentation
+  return (g[0] & 0xe000) !== 0x2000; // anything outside global unicast
 }
 
 export function checkWebhookUrl(raw: string): { url: URL } | { error: string } {
@@ -63,6 +94,9 @@ export function checkWebhookUrl(raw: string): { url: URL } | { error: string } {
 /** POST with a DNS lookup that refuses private addresses at connect time (no DNS-rebinding bypass). */
 function postJson(url: URL, body: string, headers: Record<string, string>): Promise<{ status: number }> {
   return new Promise((resolve, reject) => {
+    // The lookup hook below never runs for IP-literal hosts, so check those here.
+    const literal = url.hostname.replace(/^\[|\]$/g, "");
+    if (isIP(literal) && isPrivateAddress(literal)) return reject(new Error("alamat tujuan privat ditolak"));
     const req = httpsRequest(
       url,
       {

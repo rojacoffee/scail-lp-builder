@@ -1,5 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import { prisma } from "@/lib/prisma";
 import type { BuyerSource } from "@/generated/prisma/client";
 
@@ -21,6 +22,30 @@ export const MAX_BUYERS_PER_BRAND = 50_000;
 export const MAX_IMPORT_ROWS = 20_000;
 // Server actions accept up to 4 MB (next.config.ts); an export of a few thousand orders is far below that.
 export const MAX_IMPORT_BYTES = 3.5 * 1024 * 1024;
+// .xlsx is a zip: a small file can expand to gigabytes. Checked from the zip
+// directory before anything is decompressed.
+const MAX_XLSX_UNZIPPED = 40 * 1024 * 1024;
+const MAX_XLSX_ENTRY = 30 * 1024 * 1024;
+const MAX_XLSX_ENTRIES = 300;
+
+async function xlsxTooBig(buf: Buffer): Promise<string | null> {
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(buf, { createFolders: false });
+  } catch {
+    return "File Excel tidak bisa dibaca. Simpan ulang sebagai .xlsx atau .csv.";
+  }
+  const entries = Object.values(zip.files);
+  if (entries.length > MAX_XLSX_ENTRIES) return "Isi file Excel tidak wajar. Simpan ulang sebagai .csv.";
+  let total = 0;
+  for (const e of entries) {
+    // Declared size from the zip directory (JSZip keeps it on the internal _data).
+    const size = Number((e as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0);
+    if (!Number.isFinite(size) || size > MAX_XLSX_ENTRY) return "Isi file Excel terlalu besar. Pecah jadi beberapa file, atau simpan sebagai .csv.";
+    total += size;
+  }
+  return total > MAX_XLSX_UNZIPPED ? "Isi file Excel terlalu besar. Pecah jadi beberapa file, atau simpan sebagai .csv." : null;
+}
 
 /* ----------------------------------------------------------------- parsing */
 
@@ -82,6 +107,8 @@ export async function readSheet(file: File): Promise<Sheet | { error: string }> 
   if (name.endsWith(".csv") || name.endsWith(".txt")) {
     grid = parseCsv(buf.toString("utf8").replace(/^﻿/, ""));
   } else if (name.endsWith(".xlsx")) {
+    const tooBig = await xlsxTooBig(buf);
+    if (tooBig) return { error: tooBig };
     const wb = new ExcelJS.Workbook();
     try {
       await wb.xlsx.load(buf as unknown as ExcelJS.Buffer);
