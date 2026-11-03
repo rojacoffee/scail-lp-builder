@@ -31,7 +31,8 @@ const MAX_XLSX_ENTRIES = 300;
 async function xlsxTooBig(buf: Buffer): Promise<string | null> {
   let zip: JSZip;
   try {
-    zip = await JSZip.loadAsync(buf, { createFolders: false, checkCRC32: true });
+    // No checkCRC32 here: it would inflate every entry fully before the budget below runs.
+    zip = await JSZip.loadAsync(buf, { createFolders: false });
   } catch {
     return "File Excel tidak bisa dibaca. Simpan ulang sebagai .xlsx atau .csv.";
   }
@@ -49,8 +50,10 @@ async function xlsxTooBig(buf: Buffer): Promise<string | null> {
         size += chunk.length;
         total += chunk.length;
         if (size > MAX_XLSX_ENTRY || total > MAX_XLSX_UNZIPPED) {
-          stream.pause();
           stream.removeAllListeners();
+          stream.on("error", () => {});
+          (stream as unknown as { destroy?: () => void }).destroy?.();
+          stream.pause();
           resolve(true);
         }
       });

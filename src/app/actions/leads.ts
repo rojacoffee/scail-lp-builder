@@ -110,9 +110,13 @@ export async function releaseLeadAction(leadId: string): Promise<{ error?: strin
   const r = await leadForUser(leadId);
   if (!r) return { error: "Tidak diizinkan." };
   if (r.lead.status !== "SUSPECT") return { error: "Lead ini tidak sedang ditahan." };
-  await prisma.lead.update({ where: { id: leadId }, data: { status: "NEW", flagReason: null } });
-  notifyNewLead(leadId);
-  sendLeadWebhooks(r.lead.brandId, "lead.created", leadId);
+  // Released before step 2 arrived: it is a partial lead again, not a finished one.
+  const waiting = (r.lead.fields as { stage?: string } | null)?.stage === "partial";
+  await prisma.lead.update({ where: { id: leadId }, data: { status: waiting ? "PARTIAL" : "NEW", flagReason: null } });
+  if (!waiting) {
+    notifyNewLead(leadId);
+    sendLeadWebhooks(r.lead.brandId, "lead.created", leadId);
+  }
   await writeAuditLog({ userId: r.user.id, brandId: r.lead.brandId, action: "lead.release", targetType: "lead", targetId: leadId, meta: { reason: r.lead.flagReason } });
   revalidatePath(`/app/b/${r.lead.brand.slug}/leads`, "layout");
   return { ok: "Lead dipindah ke Baru dan notifikasi dikirim." };

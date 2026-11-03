@@ -42,6 +42,7 @@ export const FLAG_LABEL: Record<string, string> = {
   too_fast: "Form diisi terlalu cepat (kemungkinan bot)",
   blocked_phone: "Nomor ada di daftar blokir",
   blocked_sender: "Pengirim ada di daftar blokir",
+  held: "Sudah ditahan sejak langkah 1",
 };
 
 /**

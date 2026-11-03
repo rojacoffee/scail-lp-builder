@@ -76,6 +76,22 @@ export function readSubmission(input: FormData | Record<string, unknown>): LeadS
   };
 }
 
+/**
+ * A lead a step-1 token may still touch: same brand, page and form run, step 2
+ * not sent yet (fields.stage = "partial"), started in the last 3 hours. Once
+ * step 2 arrives the stage is gone, so the token stops working.
+ */
+function waitingForStepTwo(id: string, brandId: string, pageId: string) {
+  return {
+    id,
+    brandId,
+    pageId,
+    status: { in: ["PARTIAL" as const, "SUSPECT" as const] },
+    fields: { path: ["stage"], equals: "partial" },
+    createdAt: { gte: new Date(Date.now() - 3 * 3600_000) },
+  };
+}
+
 // Partial-lead tokens: the lead id plus an HMAC, so a visitor can only complete the lead they started.
 function tokenSig(leadId: string): string {
   return createHmac("sha256", `partial:${process.env.SECRET_KEY ?? ""}`).update(leadId).digest("base64url").slice(0, 22);
@@ -158,12 +174,14 @@ export async function submitLead(site: string, ip: string, sub: LeadSubmission, 
     // Step 1 only: keep the contact so the team can follow up if step 2 never comes.
     // Back and "Lanjut" again: update the same partial lead.
     const againId = partialLeadId(sub.partialToken);
-    const again = againId ? await prisma.lead.findFirst({ where: { id: againId, brandId: brand.id, pageId: page.id, status: { in: ["PARTIAL", "SUSPECT"] }, createdAt: { gte: new Date(Date.now() - 3 * 3600_000) } }, select: { id: true } }) : null;
+    const again = againId ? await prisma.lead.findFirst({ where: waitingForStepTwo(againId, brand.id, page.id), select: { id: true, status: true, flagReason: true } }) : null;
     // Same rules as a full submission; held step-1 leads are not sent anywhere.
-    const reason = isSpam ? null : await guardReason(guard, brand.id, { phone, ipHash, fillMs: sub.fillMs, excludeLeadId: again?.id ?? null, countPartial: true });
+    const fresh = isSpam ? null : await guardReason(guard, brand.id, { phone, ipHash, fillMs: sub.fillMs, excludeLeadId: again?.id ?? null, countPartial: true });
+    // A held lead stays held: going back and editing step 1 cannot clear it.
+    const reason = fresh ?? (again?.status === "SUSPECT" ? again.flagReason ?? "held" : null);
     const data = {
       pageVersionId: page.publishedVersion.id,
-      fields: { values: clean, labels, blockId: sub.block },
+      fields: { values: clean, labels, blockId: sub.block, stage: "partial" },
       name,
       phone,
       email,
@@ -184,9 +202,11 @@ export async function submitLead(site: string, ip: string, sub: LeadSubmission, 
   // Completing a step-1 lead: same brand, page and form, still waiting for step 2.
   const startedId = partialLeadId(sub.partialToken);
   const started = startedId
-    ? await prisma.lead.findFirst({ where: { id: startedId, brandId: brand.id, pageId: page.id, status: { in: ["PARTIAL", "SUSPECT"] }, createdAt: { gte: new Date(Date.now() - 3 * 3600_000) } } })
+    ? await prisma.lead.findFirst({ where: waitingForStepTwo(startedId, brand.id, page.id) })
     : null;
-  const reason = isSpam ? null : await guardReason(guard, brand.id, { phone, ipHash, fillMs: sub.fillMs, excludeLeadId: started?.id ?? null });
+  const fresh = isSpam ? null : await guardReason(guard, brand.id, { phone, ipHash, fillMs: sub.fillMs, excludeLeadId: started?.id ?? null });
+  // Completing a held step 1 never turns it into a clean lead.
+  const reason = fresh ?? (started?.status === "SUSPECT" ? started.flagReason ?? "held" : null);
   const status = isSpam ? "SPAM" : reason ? "SUSPECT" : "NEW";
   const leadData = {
     pageVersionId: page.publishedVersion.id,
