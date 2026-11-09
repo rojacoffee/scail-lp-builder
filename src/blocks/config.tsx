@@ -228,7 +228,14 @@ export const puckConfig: Config = {
         mode: {
           type: "radio",
           label: "Gaya",
-          options: [opt("carousel", "Geser (kartu berjajar)"), opt("slideshow", "Slideshow (satu-satu)")],
+          options: [opt("carousel", "Geser (kartu berjajar)"), opt("slideshow", "Slideshow (satu-satu)"), opt("grid", "Grid (kotak-kotak)")],
+        },
+        // Selects, so galleries saved before grid mode read as 2 columns / original shape.
+        columns: { type: "select", label: "Kolom", options: [opt(2, "2"), opt(3, "3")] },
+        ratio: {
+          type: "select",
+          label: "Bentuk gambar",
+          options: [opt("auto", "Asli (tidak dipotong)"), opt("1/1", "Kotak 1:1"), opt("4/5", "Potret 4:5"), opt("3/4", "Potret 3:4")],
         },
         items: {
           type: "array",
@@ -253,6 +260,15 @@ export const puckConfig: Config = {
       resolveFields: (data, { fields }) => {
         const rest = { ...(fields as any) };
         // Each mode only shows the settings it uses.
+        if (data.props.mode === "grid") {
+          delete rest.cardWidth;
+          delete rest.autoplay;
+          delete rest.dots;
+          delete rest.dotColor;
+          return rest;
+        }
+        delete rest.columns;
+        delete rest.ratio;
         if (data.props.mode === "slideshow") delete rest.cardWidth;
         else delete rest.autoplay;
         if (!data.props.dots) delete rest.dotColor;

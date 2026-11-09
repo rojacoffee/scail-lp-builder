@@ -35,7 +35,7 @@ export function describeBlock(b: BlockData): string {
     : b.type === "Button" || b.type === "StickyCta" ? clip(p.label)
     : b.type === "ButtonStack" ? `${((p.buttons as unknown[]) ?? []).length} tombol`
     : b.type === "ProductGrid" ? `${((p.products as unknown[]) ?? []).length} produk`
-    : b.type === "Gallery" ? `${((p.items as unknown[]) ?? []).length} gambar`
+    : b.type === "Gallery" ? `${((p.items as unknown[]) ?? []).length} gambar${p.mode === "grid" ? " (grid)" : ""}`
     : b.type === "Heading" || b.type === "Text" ? clip(p.text)
     : b.type === "LeadForm" ? clip(p.title)
     : b.type === "Testimonial" ? `${((p.items as unknown[]) ?? []).length} testimoni`

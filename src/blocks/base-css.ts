@@ -58,6 +58,11 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .lpb-gal-item{flex:0 0 var(--lpb-gal-w,85%);scroll-snap-align:start;display:block;text-decoration:none;color:inherit;border-radius:var(--lpb-gal-r,0);overflow:hidden}
 .lpb-gal-item img{display:block;width:100%;height:auto}
 .lpb-gal-show .lpb-gal-item{scroll-snap-stop:always}
+.lpb-galgrid{display:grid;grid-template-columns:repeat(var(--lpb-cols,2),minmax(0,1fr));gap:var(--lpb-gal-gap,12px);align-items:start}
+.lpb-galgrid>.lpb-img-ph{grid-column:1/-1}
+.lpb-galgrid-item{display:block;text-decoration:none;color:inherit;border-radius:var(--lpb-gal-r,0);overflow:hidden}
+.lpb-galgrid-item img{display:block;width:100%;height:auto}
+.lpb-galgrid-crop .lpb-galgrid-item img{aspect-ratio:var(--lpb-gal-ar,1/1);object-fit:cover}
 .lpb-gal-dots{display:flex;justify-content:center;gap:8px;margin-top:10px}
 .lpb-gal-dots span{width:8px;height:8px;border-radius:50%;background:var(--lpb-dot,#111);opacity:.25;cursor:pointer;transition:opacity .2s,transform .2s}
 .lpb-gal-dots span.is-on{opacity:1;transform:scale(1.15)}

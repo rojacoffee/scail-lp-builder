@@ -416,8 +416,8 @@ export function LogoStripBlock(p: LogoStripProps, ctx: RenderCtx) {
 export type GalleryItem = { image: ImageValue | null; alt: string; action: Partial<ButtonAction> };
 
 export type GalleryProps = Spacing & {
-  /** carousel: cards side by side with the next one peeking; slideshow: one at a time with dots. */
-  mode: "carousel" | "slideshow";
+  /** carousel: cards side by side with the next one peeking; slideshow: one at a time with dots; grid: rows of 2-3 images. */
+  mode: "carousel" | "slideshow" | "grid";
   items: GalleryItem[];
   /** Card width in percent of the block (carousel). */
   cardWidth: number;
@@ -427,10 +427,48 @@ export type GalleryProps = Spacing & {
   autoplay: number;
   dots: boolean;
   dotColor: string;
+  /** Grid only. */
+  columns: 2 | 3;
+  /** Grid only: "auto" keeps each image's own shape; otherwise tiles are cropped to this ratio. */
+  ratio: "auto" | "1/1" | "4/5" | "3/4";
   anchor: string;
 };
 
+const GRID_RATIOS = new Set(["1/1", "4/5", "3/4"]);
+
+/** Image grid: no scrolling and no JavaScript; each tile can still link like a gallery item. */
+function GalleryGrid(p: GalleryProps, ctx: RenderCtx) {
+  const items = p.items ?? [];
+  const cols = Number(p.columns) === 3 ? 3 : 2;
+  const ratio = GRID_RATIOS.has(p.ratio) ? p.ratio : null;
+  const vw = Math.round(100 / cols);
+  return (
+    <div className="lpb-block" id={p.anchor || undefined} style={boxStyle(p)}>
+      <div
+        className={`lpb-galgrid${ratio ? " lpb-galgrid-crop" : ""}`}
+        style={{ "--lpb-cols": cols, "--lpb-gal-gap": `${p.gap ?? 12}px`, "--lpb-gal-r": `${p.radius ?? 0}px`, "--lpb-gal-ar": ratio ?? undefined } as CSSProperties}
+      >
+        {items.length === 0 && ctx.isEditing ? <div className="lpb-img-ph">Tambahkan gambar di panel kanan.</div> : null}
+        {items.map((item, i) => {
+          const img = <Img image={item.image} alt={item.alt} sizes={`(max-width: 480px) ${vw}vw, ${desk(480 / cols)}`} editing={ctx.isEditing} />;
+          const attrs = actionAttrs(item.action, galleryItemLabel(item.alt, i), ctx.defaultWa);
+          return attrs.href ? (
+            <a key={i} className="lpb-galgrid-item" {...attrs}>
+              {img}
+            </a>
+          ) : (
+            <div key={i} className="lpb-galgrid-item">
+              {img}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function GalleryBlock(p: GalleryProps, ctx: RenderCtx) {
+  if (p.mode === "grid") return GalleryGrid(p, ctx);
   const slideshow = p.mode === "slideshow";
   const items = p.items ?? [];
   const width = slideshow ? 100 : Math.min(100, Math.max(40, Number(p.cardWidth) || 85));

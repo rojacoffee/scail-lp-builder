@@ -44,7 +44,7 @@ function blockFacts(b: BlockData) {
       };
     case "Gallery":
       return {
-        mode: p.mode === "slideshow" ? "slideshow" : "carousel",
+        mode: p.mode === "slideshow" || p.mode === "grid" ? p.mode : "carousel",
         images: ((p.items as Record<string, unknown>[]) ?? []).slice(0, 12).map((x, i) => ({ index: i, alt: clip(x.alt, 60), has_image: !!(x.image as { src?: string } | null)?.src, action: actionSummary(x.action) })),
       };
     case "Heading":

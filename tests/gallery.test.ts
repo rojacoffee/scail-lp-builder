@@ -30,6 +30,20 @@ describe("gallery block", () => {
     expect(html).toContain('data-lpb-gal="4000"');
     expect(render({ dots: false })).not.toContain("lpb-gal-dots");
   });
+  it("renders an image grid without slider parts", () => {
+    const html = render({ mode: "grid", columns: 3, ratio: "4/5" });
+    expect(html).toContain("lpb-galgrid lpb-galgrid-crop");
+    expect(html).toContain("--lpb-cols:3");
+    expect(html).toContain("--lpb-gal-ar:4/5");
+    expect(html).not.toContain("lpb-gal-track");
+    expect(html).not.toContain("lpb-gal-dots");
+    expect(html).not.toContain("data-lpb-gal");
+    expect(html.match(/<a class="lpb-galgrid-item"/g)?.length).toBe(1);
+    // Saved before grid existed: no columns/ratio props -> 2 columns, original shape.
+    const old = render({ mode: "grid", columns: undefined, ratio: undefined });
+    expect(old).toContain("--lpb-cols:2");
+    expect(old).not.toContain("lpb-galgrid-crop");
+  });
 });
 
 const page = { root: { props: {} }, content: [{ type: "Gallery", props: { ...BLOCK_DEFAULTS.Gallery, id: "g1", items } }] };

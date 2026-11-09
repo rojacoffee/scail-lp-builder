@@ -89,6 +89,8 @@ export const BLOCK_DEFAULTS: Record<string, Record<string, any>> = {
     autoplay: 0,
     dots: true,
     dotColor: "",
+    columns: 2,
+    ratio: "auto",
     ...spacingDefaults,
     padY: 8,
     padX: 16,
