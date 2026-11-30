@@ -9,6 +9,7 @@ import { clientIp } from "@/lib/request-ip";
 import { escapeHtml } from "@/lib/html";
 import { readBodyLimited } from "@/lib/body";
 import { socialProofFeed } from "@/lib/social-proof-feed";
+import { recordWaClick } from "@/lib/wa-orders";
 
 // Reached only through proxy.ts rewrites from brand hosts ({brand}.scail.id).
 /** If the URL is the entry of a running A/B test, choose (or recall) the visitor's variant. */
@@ -110,6 +111,18 @@ export async function POST(req: Request, ctx: RouteContext<"/site-render/[brand]
     }
     const { status } = await ingestBatch(brand.toLowerCase(), req, body);
     return new Response(null, { status });
+  }
+  if (route === "lpb-wa") {
+    // Order WA click beacon (sendBeacon posts text/plain).
+    const read = await readBodyLimited(req, 2_000);
+    if ("error" in read) return new Response(null, { status: read.error });
+    let body: unknown;
+    try {
+      body = JSON.parse(read.text);
+    } catch {
+      return new Response(null, { status: 400 });
+    }
+    return new Response(null, { status: await recordWaClick(brand.toLowerCase(), req, body) });
   }
   if (route !== "lpb-lead") return new Response("Not found", { status: 404 });
 

@@ -91,6 +91,24 @@ enum LeadStatus {
   SUSPECT
 }
 
+enum WaMatch {
+  CODE
+  TIME
+  NONE
+}
+
+enum WaOrderStatus {
+  PAID
+  CANCELLED
+}
+
+enum CapiStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
 enum BuyerSource {
   SHOPEE
   TIKTOK
@@ -148,6 +166,8 @@ model Brand {
   playbook        String?
   /// Lead guard settings (see src/lib/lead-guard.ts); {} = defaults.
   leadGuard       Json     @default("{}")
+  /// Order WA settings (src/lib/wa-orders.ts); {} = defaults.
+  orderWa         Json     @default("{}")
   homePageId      String?  @unique
   active          Boolean  @default(true)
   createdAt       DateTime @default(now())
@@ -169,6 +189,8 @@ model Brand {
   webhooks    Webhook[]
   buyers      BuyerProof[]
   speedTests  SpeedTest[]
+  waClicks    WaClick[]
+  waOrders    WaOrder[]
 }
 
 model Membership {
@@ -227,6 +249,7 @@ model Page {
   customCodes      CustomCode[]
   leads            Lead[]
   speedTests       SpeedTest[]
+  waClicks         WaClick[]
   domainHomes      Domain[]
   variants         ExperimentVariant[]
   controlOf        Experiment[]        @relation("ExperimentControl")
@@ -573,4 +596,61 @@ model SpeedTest {
 
   @@index([pageId, createdAt])
   @@index([brandId, createdAt])
+}
+
+/// A click on a WhatsApp button of a published page. The invisible code in the
+/// WhatsApp message ties the chat back to this click (PRD-order-wa).
+model WaClick {
+  id        String   @id @default(cuid())
+  brandId   String
+  pageId    String
+  blockId   String?
+  code      String
+  /// Pixel event id of the click (browser + CAPI).
+  eventId   String?
+  visitorId String?
+  fbp       String?
+  fbc       String?
+  /// AES-GCM; cleared 8 days after the click (Meta only accepts events up to 7 days).
+  ipEnc     String?
+  uaEnc     String?
+  utm       Json     @default("{}")
+  device    String?
+  url       String?
+  createdAt DateTime @default(now())
+
+  brand  Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  page   Page      @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  orders WaOrder[]
+
+  @@unique([brandId, code])
+  @@index([brandId, createdAt])
+}
+
+/// An order closed in WhatsApp and marked paid by the brand's CS.
+model WaOrder {
+  id          String        @id @default(cuid())
+  brandId     String
+  clickId     String?
+  matchMethod WaMatch
+  buyerPhone  String
+  buyerName   String?
+  buyerCity   String?
+  /// Rupiah.
+  value       Int
+  items       String?
+  status      WaOrderStatus @default(PAID)
+  paidAt      DateTime
+  capiStatus  CapiStatus    @default(PENDING)
+  capiError   String?
+  capiSentAt  DateTime?
+  createdById String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  brand Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  click WaClick? @relation(fields: [clickId], references: [id], onDelete: SetNull)
+
+  @@index([brandId, paidAt])
+  @@index([clickId])
 }

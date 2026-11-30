@@ -73,6 +73,7 @@
       var p = payload(el);
       // Remembered so the analytics event (and server-side CAPI) reuse the pixel's eventID.
       el.__lpbEid = fire(p);
+      tagWhatsapp(el);
       var href = el.getAttribute("href");
       // Give pixels a moment before leaving the page in the same tab.
       var leavesPage = href && href.charAt(0) !== "#" && el.getAttribute("target") !== "_blank";
@@ -86,6 +87,81 @@
     },
     true
   );
+
+  // Order WA (PRD-order-wa): a WhatsApp link gets a fresh 8-char code hidden in
+  // the message as zero-width characters (after the first word and at the end),
+  // and the click is recorded so the CS can tie the chat to this ad click.
+  // Same scheme as src/lib/wa-code.ts; keep them in sync.
+  var WA_ALPHA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  var WA_RE = /^https:\/\/(wa\.me|api\.whatsapp\.com)\//;
+  function waEncode(code) {
+    var out = "\u2060";
+    for (var i = 0; i < code.length; i++) {
+      var v = WA_ALPHA.indexOf(code.charAt(i));
+      for (var b = 4; b >= 0; b--) out += (v >> b) & 1 ? "\u200C" : "\u200B";
+    }
+    return out + "\u2060";
+  }
+  function waNewCode() {
+    var bytes = new Uint8Array(8);
+    try {
+      crypto.getRandomValues(bytes);
+    } catch (e) {
+      for (var k = 0; k < 8; k++) bytes[k] = Math.floor(Math.random() * 256);
+    }
+    var s = "";
+    for (var i = 0; i < 8; i++) s += WA_ALPHA.charAt(bytes[i] & 31);
+    return s;
+  }
+  function tagWhatsapp(el) {
+    if (document.body.getAttribute("data-lpb-ow") !== "1" || !PAGE) return;
+    var href = el.getAttribute("href") || "";
+    if (!WA_RE.test(href)) return;
+    var q = href.indexOf("?");
+    var base = q === -1 ? href : href.slice(0, q);
+    var parts = q === -1 ? [] : href.slice(q + 1).split("&");
+    var text = "";
+    var rest = [];
+    parts.forEach(function (kv) {
+      if (kv.indexOf("text=") === 0) {
+        try {
+          text = decodeURIComponent(kv.slice(5).replace(/\+/g, " "));
+        } catch (e) {
+          text = "";
+        }
+      } else if (kv) rest.push(kv);
+    });
+    // A second click on the same button replaces the old code.
+    text = text.replace(/[\u2060\u200B\u200C]/g, "");
+    var code = waNewCode();
+    var enc = waEncode(code);
+    var sp = text.indexOf(" ");
+    var tagged = (sp > 0 ? text.slice(0, sp) + enc + text.slice(sp) : text) + enc;
+    // encodeURIComponent, not URLSearchParams: WhatsApp shows a "+" for "+"-encoded spaces.
+    el.setAttribute("href", base + "?" + rest.concat("text=" + encodeURIComponent(tagged)).join("&"));
+    var block = el.closest("[data-b]");
+    var body = JSON.stringify({
+      p: PAGE,
+      b: block ? block.getAttribute("data-b") : "",
+      code: code,
+      eid: el.__lpbEid || "",
+      vid: vid,
+      fbp: cookie("_fbp") || undefined,
+      fbc: fbc() || undefined,
+      url: location.href.slice(0, 500),
+      d: innerWidth < 768 ? "m" : innerWidth < 1024 ? "t" : "d",
+      u: { s: params.get("utm_source") || "", m: params.get("utm_medium") || "", c: params.get("utm_campaign") || "", t: params.get("utm_content") || "", r: params.get("utm_term") || "" },
+    });
+    var sent = false;
+    try {
+      sent = navigator.sendBeacon && navigator.sendBeacon("/lpb-wa", body);
+    } catch (e) {}
+    if (!sent) {
+      try {
+        fetch("/lpb-wa", { method: "POST", body: body, keepalive: true, headers: { "Content-Type": "text/plain" } });
+      } catch (e) {}
+    }
+  }
 
   // Visitor id (first-party, random) and first-touch attribution kept for forms.
   function store(k, v) {

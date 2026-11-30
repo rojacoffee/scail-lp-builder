@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { ensureAnalytics } from "@/lib/analytics/store";
 import { invalidateBrandCache } from "@/lib/site";
 import { autoCheckSaasDomains, SAAS_POLL_MS } from "@/lib/domains";
+import { pruneWaClicks } from "@/lib/wa-orders";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -28,6 +29,7 @@ export async function startMaintenance(): Promise<void> {
     Promise.all([
       ensureAnalytics().catch((e) => console.error("analytics maintenance failed", e)),
       emptyTrash().catch((e) => console.error("trash cleanup failed", e)),
+      pruneWaClicks().catch((e) => console.error("wa click cleanup failed", e)),
     ]);
   await run();
   setInterval(run, DAY_MS).unref?.();

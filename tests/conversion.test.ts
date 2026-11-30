@@ -186,3 +186,23 @@ describe("xlsx import limits (lying zip directory)", () => {
     expect("error" in res).toBe(true);
   });
 });
+
+describe("invisible WhatsApp code", async () => {
+  const { decodeWaCodes, insertWaCode, isWaCode, visibleText } = await import("@/lib/wa-code");
+  it("round-trips and survives edits at either end", () => {
+    const msg = insertWaCode("Halo Momsy, saya mau pesan Momsy Folasy.", "JMAKCPEM");
+    expect(visibleText(msg)).toBe("Halo Momsy, saya mau pesan Momsy Folasy.");
+    expect(decodeWaCodes(msg)).toEqual(["JMAKCPEM"]);
+    const cut = msg.slice(0, msg.indexOf("saya"));
+    expect(decodeWaCodes(cut)).toEqual(["JMAKCPEM"]);
+    const front = msg.slice(msg.indexOf("mau"));
+    expect(decodeWaCodes("Kak, " + front)).toEqual(["JMAKCPEM"]);
+    expect(decodeWaCodes("Halo Momsy, saya mau pesan Momsy Folasy.")).toEqual([]);
+    expect(isWaCode("JMAKCPEM")).toBe(true);
+    expect(isWaCode("JMAKCPEI")).toBe(false);
+  });
+  it("works for one-word and empty messages", () => {
+    expect(decodeWaCodes(insertWaCode("Halo", "00000000"))).toEqual(["00000000"]);
+    expect(decodeWaCodes(insertWaCode("", "ZZZZZZZZ"))).toEqual(["ZZZZZZZZ"]);
+  });
+});

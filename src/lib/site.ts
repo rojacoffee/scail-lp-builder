@@ -11,6 +11,7 @@ import { brandPageUrl } from "@/lib/hosts";
 import { pixelHeadHtml } from "@/lib/tracking";
 import { pagePixels } from "@/lib/capi";
 import { purgeHosts } from "@/lib/cloudflare";
+import { readOrderWa } from "@/lib/wa-orders";
 import { primaryDomain, resolveCustomHost } from "@/lib/domains";
 import { escapeHtml, renderToHtml, styleToString } from "@/lib/html";
 
@@ -196,7 +197,7 @@ async function buildPage(
 <head>
 ${head}
 </head>
-${opts.draft ? "<body>" : `<body data-lpb-p="${escapeHtml(page.id)}" data-lpb-v="${escapeHtml(page.publishedVersion!.id)}">`}
+${opts.draft ? "<body>" : `<body data-lpb-p="${escapeHtml(page.id)}" data-lpb-v="${escapeHtml(page.publishedVersion!.id)}"${readOrderWa(brand.orderWa).enabled ? ` data-lpb-ow="1"` : ""}>`}
 <div class="lpb-page" style="${escapeHtml(styleToString(rootStyle(root, hasSticky) as Record<string, unknown>))}"><div class="lpb-wrap">${body}</div></div>
 ${bodyCode}
 <script src="${RUNTIME_SRC}" defer></script>
