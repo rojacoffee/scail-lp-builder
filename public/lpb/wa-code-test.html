@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Tes kode WA tak terlihat</title>
+<style>
+  :root { --ink: #0b2540; --muted: #52606d; --line: #d9e2ec; --bg: #f5f7fa; --ok: #1c7c3a; --bad: #b42318; --wa: #25d366; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 8px; }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 16px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin: 10px 0 6px; }
+  input, textarea { width: 100%; font: inherit; padding: 12px; border: 1px solid #9fb3c8; border-radius: 8px; background: #fff; color: var(--ink); }
+  textarea { min-height: 110px; resize: vertical; }
+  button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 8px; font: 600 16px system-ui, sans-serif; cursor: pointer; text-decoration: none; }
+  .btn-wa { background: var(--wa); color: #fff; width: 100%; margin-top: 12px; }
+  .btn-2 { background: var(--ink); color: #fff; margin-top: 10px; }
+  .code { font: 700 20px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 2px; }
+  .result { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--bg); font-size: 15px; }
+  .ok { color: var(--ok); font-weight: 700; }
+  .bad { color: var(--bad); font-weight: 700; }
+  ol { margin: 0; padding-left: 20px; }
+  li { margin-bottom: 6px; }
+  :focus-visible { outline: 3px solid #2f80ed; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tes kode WA tak terlihat</h1>
+  <p class="muted">Halaman tes Order WA (Fase 0). Tidak ada data yang dikirim ke server, semuanya jalan di browser ini.</p>
+
+  <section>
+    <h2>1. Kirim pesan tes</h2>
+    <label for="wa">Nomor WhatsApp tujuan (nomor CS)</label>
+    <input id="wa" inputmode="tel" placeholder="08xxxxxxxxxx" autocomplete="off">
+    <label for="msg">Pesan</label>
+    <input id="msg" value="Halo, saya mau pesan produknya.">
+    <p class="muted" style="margin-top:10px">Kode tes: <span class="code" id="code"></span></p>
+    <a class="btn btn-wa" id="go" href="#" target="_blank" rel="noopener">Buka WhatsApp dengan kode tak terlihat</a>
+    <button class="btn-2" id="new" type="button">Buat kode baru</button>
+    <p class="muted" style="margin-top:10px">Pesan yang terbuka di WhatsApp harusnya terlihat biasa saja. Kirim tanpa diubah.</p>
+  </section>
+
+  <section>
+    <h2>2. Tempel pesan yang diterima</h2>
+    <p class="muted">Di HP penerima (nomor CS), tekan lama pesan → Salin, lalu tempel di sini. Ulangi juga dengan menyalin dari WhatsApp Web.</p>
+    <label for="paste">Pesan dari WhatsApp</label>
+    <textarea id="paste" placeholder="Tempel pesan di sini"></textarea>
+    <div class="result" id="out" aria-live="polite">Belum ada pesan.</div>
+  </section>
+
+  <section>
+    <h2>Yang perlu dites</h2>
+    <ol class="muted">
+      <li>Pengirim Android, penerima HP (WA biasa dan WA Business).</li>
+      <li>Pengirim iPhone, penerima HP.</li>
+      <li>Penerima menyalin dari WhatsApp Web / Desktop.</li>
+      <li>Pengirim menambah kata di awal pesan sebelum kirim.</li>
+    </ol>
+    <p class="muted" style="margin-top:10px">Catat untuk tiap tes: cara A terbaca atau tidak, cara B terbaca atau tidak.</p>
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+  // Crockford base32: 8 chars = 40 bits.
+  var ALPHA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  // Two encodings tested at once; the result tells which survives WhatsApp.
+  var SCHEMES = {
+    A: { start: "⁠", end: "⁠", zero: "​", one: "‌" }, // word joiner + ZWSP/ZWNJ
+    B: { start: "‍‍", end: "‍‍", zero: "‌", one: "﻿" }, // ZWJ pair + ZWNJ/BOM
+  };
+
+  function newCode() {
+    var bytes = new Uint8Array(8);
+    crypto.getRandomValues(bytes);
+    var s = "";
+    for (var i = 0; i < 8; i++) s += ALPHA[bytes[i] & 31];
+    return s;
+  }
+  function bits(code) {
+    var out = "";
+    for (var i = 0; i < code.length; i++) out += ("00000" + ALPHA.indexOf(code[i]).toString(2)).slice(-5);
+    return out;
+  }
+  function encode(code, s) {
+    var b = bits(code), body = "";
+    for (var i = 0; i < b.length; i++) body += b[i] === "1" ? s.one : s.zero;
+    return s.start + body + s.end;
+  }
+  function decode(text, s) {
+    var re = new RegExp(s.start + "([" + s.zero + s.one + "]{40})" + s.end);
+    var m = text.match(re);
+    if (!m) return null;
+    var b = "";
+    for (var i = 0; i < m[1].length; i++) b += m[1][i] === s.one ? "1" : "0";
+    var code = "";
+    for (var j = 0; j < 40; j += 5) code += ALPHA[parseInt(b.slice(j, j + 5), 2)];
+    return code;
+  }
+  function waNumber(raw) {
+    var d = raw.replace(/\D/g, "");
+    if (d.charAt(0) === "0") d = "62" + d.slice(1);
+    return d;
+  }
+
+  var codeEl = document.getElementById("code");
+  var go = document.getElementById("go");
+  var wa = document.getElementById("wa");
+  var msg = document.getElementById("msg");
+  var paste = document.getElementById("paste");
+  var out = document.getElementById("out");
+  var code = newCode();
+
+  function link() {
+    codeEl.textContent = code;
+    var m = msg.value;
+    // A after the first word, B at the end: also tells whether position matters.
+    var sp = m.indexOf(" ");
+    var withA = sp > 0 ? m.slice(0, sp) + encode(code, SCHEMES.A) + m.slice(sp) : m + encode(code, SCHEMES.A);
+    var text = withA + encode(code, SCHEMES.B);
+    var n = waNumber(wa.value);
+    go.href = "https://wa.me/" + (n || "") + "?text=" + encodeURIComponent(text);
+  }
+  function check() {
+    var t = paste.value;
+    if (!t.trim()) {
+      out.textContent = "Belum ada pesan.";
+      return;
+    }
+    var a = decode(t, SCHEMES.A), b = decode(t, SCHEMES.B);
+    var hidden = (t.match(/[​‌‍⁠﻿]/g) || []).length;
+    var line = function (name, got) {
+      if (!got) return "Cara " + name + ": <span class=bad>tidak terbaca</span>";
+      // The paste may happen on another device, so compare with the code shown on the sender's screen.
+      return "Cara " + name + ": <span class=ok>" + got + "</span>" + (got === code ? " (sama dengan kode di halaman ini)" : " (samakan dengan kode di HP pengirim)");
+    };
+    out.innerHTML = line("A", a) + "<br>" + line("B", b) + '<br><span class="muted">Karakter tak terlihat ditemukan: ' + hidden + " dari 86</span>";
+  }
+
+  wa.addEventListener("input", link);
+  msg.addEventListener("input", link);
+  paste.addEventListener("input", check);
+  document.getElementById("new").addEventListener("click", function () {
+    code = newCode();
+    link();
+    check();
+  });
+  link();
+})();
+</script>
+</body>
+</html>
