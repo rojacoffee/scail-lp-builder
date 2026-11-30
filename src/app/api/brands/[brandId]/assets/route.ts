@@ -174,8 +174,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/brands/[brandId
     await putPrivateObject(originalKey, input);
     const sourceWidth = meta.autoOrient?.width ?? meta.width ?? WIDTHS[WIDTHS.length - 1];
     // Never upscale: only emit widths up to the source width (at least one variant).
+    // Never upscale, but keep the full source width as the largest variant: a 640px
+    // image would otherwise only get a 480px file and look softer than the original.
     const widths = WIDTHS.filter((w) => w <= sourceWidth);
-    if (widths.length === 0) widths.push(sourceWidth);
+    if (sourceWidth < WIDTHS[WIDTHS.length - 1] && !widths.includes(sourceWidth)) widths.push(sourceWidth);
 
     const variants: Record<string, string> = {};
     let finalW: number | null = null;
