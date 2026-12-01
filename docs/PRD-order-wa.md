@@ -1,6 +1,6 @@
 # PRD: Order WA (tracking klik WhatsApp sampai purchase)
 
-Versi 0.2 · 2026-12-01 · status: Fase 0 selesai (kode tak terlihat cara A lolos di Android + WA Web; iPhone menyusul), Fase 1 live
+Versi 0.2 · 2026-12-01 · status: Fase 0 selesai (cara A lolos di Android, iPhone, WA Web; cara B gagal di iPhone, tidak dipakai), Fase 1 live
 
 ## 1. Overview
 
