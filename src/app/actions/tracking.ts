@@ -49,6 +49,8 @@ export async function saveTrackingAction(input: z.input<typeof PixelSchema>): Pr
   const tokens = readCapiTokens(current?.metaCapiTokenEnc);
   for (const [pixelId, value] of Object.entries(parsed.data.capiTokens)) {
     const v = value.trim();
+    // A token typed under a pixel that is being removed in the same save would be dropped silently below.
+    if (v && v !== "-" && !metaIds.includes(pixelId)) return { error: `Pixel ${pixelId} dihapus dari daftar, jadi tokennya tidak bisa disimpan. Simpan pixel baru dulu, lalu tempel token di kolom pixel baru.` };
     if (v === "-") delete tokens[pixelId];
     else if (v) {
       if (!/^[A-Za-z0-9_-]{50,400}$/.test(v)) return { error: `Token Conversions API untuk ${pixelId} tidak valid.` };

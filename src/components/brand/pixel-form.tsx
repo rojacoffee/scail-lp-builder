@@ -81,6 +81,11 @@ export function PixelForm({
               Pixel → Settings → Conversions API → Generate access token. Token disimpan terenkripsi dan tidak ditampilkan lagi.
             </p>
           </div>
+          {meta.map((x) => x.trim()).filter(Boolean).join(",") !== savedMeta.join(",") ? (
+            <p className="rounded-md bg-warning/10 px-3 py-2 text-xs text-ink">
+              Daftar Meta Pixel berubah. Klik Simpan pixel dulu, setelah itu kolom token untuk pixel baru muncul di sini.
+            </p>
+          ) : null}
           {savedMeta.map((id) => {
             const stored = initial.capiPixels.includes(id);
             const v = capiTokens[id] ?? "";
