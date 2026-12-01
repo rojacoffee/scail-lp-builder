@@ -191,6 +191,7 @@ model Brand {
   speedTests  SpeedTest[]
   waClicks    WaClick[]
   waOrders    WaOrder[]
+  csLinks     CsLink[]
 }
 
 model Membership {
@@ -645,12 +646,38 @@ model WaOrder {
   capiError   String?
   capiSentAt  DateTime?
   createdById String?
+  /// Entered through a CS link (no LP builder account) instead of the dashboard.
+  csLinkId    String?
+  /// Name the CS typed on the CS link page.
+  csName      String?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  brand Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  click WaClick? @relation(fields: [clickId], references: [id], onDelete: SetNull)
+  brand  Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  click  WaClick? @relation(fields: [clickId], references: [id], onDelete: SetNull)
+  csLink CsLink?  @relation(fields: [csLinkId], references: [id], onDelete: SetNull)
 
   @@index([brandId, paidAt])
   @@index([clickId])
+}
+
+/// Public link for a brand's CS team to mark WhatsApp orders paid without an
+/// LP builder account. Link + 6-digit PIN; revocable.
+model CsLink {
+  id         String    @id @default(cuid())
+  brandId    String
+  label      String
+  /// AES-GCM of the URL token, so the link can be shown again.
+  tokenEnc   String
+  /// sha256 of the URL token, for lookup.
+  tokenHash  String    @unique
+  pinHash    String
+  active     Boolean   @default(true)
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  brand  Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  orders WaOrder[]
+
+  @@index([brandId])
 }

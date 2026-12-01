@@ -39,7 +39,7 @@ export async function createWebhookAction(brandId: string, url: string, events: 
 export async function updateWebhookAction(webhookId: string, patch: { active?: boolean; events?: string[] }): Promise<Result> {
   const r = await hookForUser(webhookId);
   if (!r) return { error: "Tidak diizinkan." };
-  const data: { active?: boolean; events?: ("lead.created" | "lead.partial")[] } = {};
+  const data: { active?: boolean; events?: (typeof WEBHOOK_EVENTS)[number][] } = {};
   if (typeof patch.active === "boolean") data.active = patch.active;
   if (patch.events) {
     const ev = Events.safeParse(patch.events);

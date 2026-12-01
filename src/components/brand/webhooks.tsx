@@ -25,7 +25,29 @@ type Hook = {
   deliveries: { id: string; event: string; ok: boolean; status: number | null; error: string | null; attempts: number; at: string }[];
 };
 
-const EVENT_LABEL: Record<string, string> = { "lead.created": "Lead baru", "lead.partial": "Lead belum selesai (langkah 1)", test: "Tes" };
+const EVENT_LABEL: Record<string, string> = { "lead.created": "Lead baru", "lead.partial": "Lead belum selesai (langkah 1)", "order.paid": "Order WA terbayar", test: "Tes" };
+const EVENTS = ["lead.created", "lead.partial", "order.paid"] as const;
+
+function EventToggles({ value, disabled, onChange }: { value: string[]; disabled?: boolean; onChange: (next: string[]) => void }) {
+  return (
+    <div className="flex flex-wrap gap-x-5 gap-y-2">
+      {EVENTS.map((e) => (
+        <label key={e} className="flex items-center gap-2 text-sm">
+          <Switch
+            checked={value.includes(e)}
+            disabled={disabled}
+            onCheckedChange={(on) => {
+              const next = on ? [...value, e] : value.filter((x) => x !== e);
+              if (next.length) onChange(next);
+              else toast.error("Pilih minimal satu event.");
+            }}
+          />
+          {EVENT_LABEL[e]}
+        </label>
+      ))}
+    </div>
+  );
+}
 
 function copy(text: string) {
   void navigator.clipboard?.writeText(text).then(() => toast.success("Disalin"));
@@ -47,7 +69,7 @@ function Secret({ value }: { value: string }) {
 
 export function WebhookManager({ brandId, hooks, max }: { brandId: string; hooks: Hook[]; max: number }) {
   const [url, setUrl] = useState("");
-  const [partial, setPartial] = useState(false);
+  const [events, setEvents] = useState<string[]>(["lead.created"]);
   const [shown, setShown] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<{ error?: string; ok?: string; secret?: string }>, id?: string) =>
@@ -74,14 +96,6 @@ export function WebhookManager({ brandId, hooks, max }: { brandId: string; hooks
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => testWebhookAction(h.id))}>Kirim tes</Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={pending}
-              onClick={() => run(() => updateWebhookAction(h.id, { events: h.events.includes("lead.partial") ? ["lead.created"] : ["lead.created", "lead.partial"] }))}
-            >
-              {h.events.includes("lead.partial") ? "Jangan kirim lead belum selesai" : "Kirim juga lead belum selesai"}
-            </Button>
             <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => revealWebhookSecretAction(h.id), h.id)}>Lihat secret</Button>
             <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => rotateWebhookSecretAction(h.id), h.id)}>Ganti secret</Button>
             <Button
@@ -96,6 +110,7 @@ export function WebhookManager({ brandId, hooks, max }: { brandId: string; hooks
               <Trash2 className="size-4" /> Hapus
             </Button>
           </div>
+          <EventToggles value={h.events} disabled={pending} onChange={(events) => run(() => updateWebhookAction(h.id, { events }))} />
           {shown[h.id] ? <Secret value={shown[h.id]} /> : null}
           <div>
             <p className="mb-1 text-xs font-medium text-muted-foreground">Pengiriman terakhir</p>
@@ -123,7 +138,7 @@ export function WebhookManager({ brandId, hooks, max }: { brandId: string; hooks
           onSubmit={(e) => {
             e.preventDefault();
             start(async () => {
-              const res = await createWebhookAction(brandId, url, partial ? ["lead.created", "lead.partial"] : ["lead.created"]);
+              const res = await createWebhookAction(brandId, url, events);
               if (res.error) toast.error(res.error);
               else {
                 toast.success(res.ok);
@@ -137,10 +152,7 @@ export function WebhookManager({ brandId, hooks, max }: { brandId: string; hooks
             <Label htmlFor="webhook-url">Link webhook baru</Label>
             <Input id="webhook-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://script.google.com/macros/s/…/exec" />
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <Switch checked={partial} onCheckedChange={setPartial} />
-            Kirim juga lead yang baru isi langkah 1 (form 2 langkah)
-          </label>
+          <EventToggles value={events} onChange={setEvents} />
           <Button type="submit" disabled={pending || !url.trim()}>{pending ? "Menyimpan…" : "Tambah webhook"}</Button>
           {shown.new ? <Secret value={shown.new} /> : null}
         </form>

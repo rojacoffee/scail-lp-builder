@@ -11,7 +11,7 @@ import { brandPageUrl } from "@/lib/hosts";
 // (Google Sheets via Apps Script, Zapier, Make, a WA follow-up tool…).
 // Signed with HMAC-SHA256 so the receiver can check the sender.
 
-export const WEBHOOK_EVENTS = ["lead.created", "lead.partial"] as const;
+export const WEBHOOK_EVENTS = ["lead.created", "lead.partial", "order.paid"] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number] | "test";
 export const MAX_WEBHOOKS = 3;
 
@@ -222,4 +222,33 @@ export async function sendTestWebhook(hook: { id: string; url: string; secretEnc
     },
   };
   return deliver(hook, "test", null, sample, [0]);
+}
+
+/** Fire-and-forget: a WhatsApp order marked paid (Order WA) to webhooks that want order.paid. */
+export function sendOrderWebhooks(brandId: string, orderId: string): void {
+  void (async () => {
+    const hooks = await prisma.webhook.findMany({ where: { brandId, active: true, events: { has: "order.paid" } } });
+    if (hooks.length === 0) return;
+    const o = await prisma.waOrder.findUnique({
+      where: { id: orderId },
+      include: { brand: { select: { slug: true, name: true } }, click: { select: { utm: true, createdAt: true, page: { select: { title: true } } } } },
+    });
+    if (!o || o.status !== "PAID") return;
+    const data = {
+      brand: { slug: o.brand.slug, name: o.brand.name },
+      order: {
+        id: o.id,
+        value: o.value,
+        currency: "IDR",
+        items: o.items,
+        buyer: { phone: o.buyerPhone, name: o.buyerName, city: o.buyerCity },
+        paid_at: o.paidAt.toISOString(),
+        match: o.matchMethod,
+        click: o.click ? { at: o.click.createdAt.toISOString(), page: o.click.page.title, utm: o.click.utm } : null,
+        entered_by: o.csName ?? null,
+        meta_purchase: o.capiStatus,
+      },
+    };
+    await Promise.all(hooks.map((h) => deliver(h, "order.paid", null, data).catch((e) => console.error("webhook delivery failed", h.id, e))));
+  })().catch((e) => console.error("order webhook failed", brandId, e));
 }
