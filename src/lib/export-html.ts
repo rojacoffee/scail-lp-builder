@@ -111,24 +111,28 @@ export async function buildExportHtml(brand: { id: string; slug: string; default
     if (!ext) return tag;
     return tag.replace(/\ssrc="[^"]*"/, ` src="${escapeHtml(ext)}"`).replace(/\ssrcset="[^"]*"/, "").replace(/\ssizes="[^"]*"/, "");
   });
-  // Button icons ship with the app; inline them, since data: images are allowed where other hosts are not.
-  const icons = new Map<string, string>();
-  const icon = (u: string) => {
-    if (!icons.has(u)) {
-      const name = u.slice("/lpb/logo/".length);
-      let out = abs(u);
-      if (/^[a-z]+-(white|color)\.(svg|png)$/.test(name)) {
-        try {
-          const file = readFileSync(path.join(process.cwd(), "public/lpb/logo", name));
-          out = `data:${name.endsWith(".svg") ? "image/svg+xml" : "image/png"};base64,${file.toString("base64")}`;
-        } catch {}
-      }
-      icons.set(u, out);
+  // Button icons ship with the app. Scalev refuses embedded (data:) images, so SVG
+  // icons go in as inline <svg> markup; PNG icons cannot, and are reported.
+  const pngIcons = new Set<string>();
+  body = body.replace(/<img\b[^>]*\ssrc="\/lpb\/logo\/([a-z]+-(?:white|color))\.(svg|png)"[^>]*>/g, (tag, name: string, ext: string) => {
+    if (ext === "png") {
+      pngIcons.add(name.split("-")[0]);
+      return tag;
     }
-    return icons.get(u)!;
-  };
-  const fixUrls = (s: string) =>
-    s.replace(/\/lpb-media\/[^"'\s),]+/g, (u) => external.get(u) ?? abs(u)).replace(/(?<![\w.:/-])\/lpb\/logo\/[a-z]+-(?:white|color)\.(?:svg|png)/g, icon);
+    let svg = "";
+    try {
+      svg = readFileSync(path.join(process.cwd(), "public/lpb/logo", `${name}.svg`), "utf8");
+    } catch {
+      return tag;
+    }
+    const cls = tag.match(/\sclass="([^"]*)"/)?.[1] ?? "lpb-ico";
+    return svg
+      .replace(/<\?xml[^>]*>\s*/, "")
+      .trim()
+      .replace(/^<svg\b/, `<svg class="${cls}" aria-hidden="true" focusable="false"`);
+  });
+  for (const n of pngIcons) warnings.push(`Ikon ${n} berupa gambar PNG, jadi tidak bisa ditanam di HTML. Ganti ikon tombolnya, atau upload ikon itu ke Scalev dan pasang sebagai ikon gambar sendiri.`);
+  const fixUrls = (s: string) => s.replace(/\/lpb-media\/[^"'\s),]+/g, (u) => external.get(u) ?? abs(u)).replace(/(?<![\w.:/-])\/lpb\/logo\//g, `${origin}/lpb/logo/`);
   body = fixUrls(body);
   const pageStyle = fixUrls(escapeHtml(styleToString(rootStyle(root, hasSticky) as Record<string, unknown>)));
 
