@@ -14,6 +14,7 @@ import { EditorContext } from "@/blocks/fields";
 import { Button } from "@/components/ui/button";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ExportHtmlButton } from "./export-html";
 
 type Issue = { blockId: string; blockType: string; label: string; problem: string };
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
@@ -292,6 +293,7 @@ export function Editor({
                   </a>
                 ) : null}
                 <SpeedCheckButton ctx={speed} onResult={setSpeedResult} />
+                <ExportHtmlButton pageId={page.id} fileName={`${brand.slug}-${page.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "halaman"}`} />
                 <SaveDraftButton busy={publishing || saveState === "saving"} onSave={saveDraft} />
                 <PublishButton busy={publishing} onPublish={publish} />
                 <ThemeSwitch />

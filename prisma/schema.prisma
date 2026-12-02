@@ -303,6 +303,8 @@ model Asset {
   width        Int?
   height       Int?
   bytes        Int
+  /// Copy of this image on another platform (e.g. the brand's Scalev CDN), used by the HTML export.
+  externalUrl  String?
   status       AssetStatus @default(PROCESSING)
   uploadedById String?
   createdAt    DateTime    @default(now())

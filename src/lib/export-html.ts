@@ -1,0 +1,147 @@
+import "server-only";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { prisma } from "@/lib/prisma";
+import { BASE_CSS } from "@/blocks/base-css";
+import { renderBlocks, walkBlocks, type BlockData, type PageData } from "@/blocks/render";
+import { SLOT_PROPS } from "@/blocks/registry";
+import { DEFAULT_ROOT, googleFontHref, rootStyle, type RootProps } from "@/blocks/root";
+import { brandPageUrl } from "@/lib/hosts";
+import { escapeHtml, renderToHtml, styleToString } from "@/lib/html";
+
+/**
+ * Static HTML of a page for pasting into another site builder (e.g. a Scalev
+ * HTML page). Those builders usually only allow images from their own CDN, so
+ * every image uses the asset's externalUrl when one is set. No pixels, no
+ * analytics: the host page has its own pixel, and the inlined runtime only
+ * fires pixel events on clicks (it sends nothing to us without a page id).
+ */
+
+// Blocks that need our server (lead inbox, buyer feed) cannot work on another host.
+const SERVER_BLOCKS: Record<string, string> = {
+  LeadForm: "Form lead tidak ikut, karena datanya dikirim ke server LP builder.",
+  SocialProof: "Notifikasi pembeli tidak ikut, karena datanya diambil dari server LP builder.",
+};
+
+export type ExportImage = { assetId: string; name: string; preview: string; externalUrl: string | null };
+export type ExportResult = { html: string; images: ExportImage[]; warnings: string[] };
+
+function readRuntime(): string {
+  try {
+    return readFileSync(path.join(process.cwd(), "public/lpb/runtime.js"), "utf8").replace(/<\/script/gi, "<\\/script");
+  } catch {
+    return "";
+  }
+}
+
+function stripServerBlocks(blocks: BlockData[] | undefined, found: Set<string>): BlockData[] {
+  if (!Array.isArray(blocks)) return [];
+  return blocks
+    .filter((b) => {
+      if (b && SERVER_BLOCKS[b.type]) {
+        found.add(b.type);
+        return false;
+      }
+      return true;
+    })
+    .map((b) => {
+      const slot = SLOT_PROPS[b.type];
+      return slot ? { ...b, props: { ...b.props, [slot]: stripServerBlocks(b.props[slot] as BlockData[] | undefined, found) } } : b;
+    });
+}
+
+/** Every image object ({assetId, variants}) anywhere in the page data. */
+function collectImages(value: unknown, out: Map<string, Set<string>>) {
+  if (!value || typeof value !== "object") return;
+  if (Array.isArray(value)) {
+    for (const v of value) collectImages(v, out);
+    return;
+  }
+  const o = value as Record<string, unknown>;
+  if (typeof o.assetId === "string" && o.variants && typeof o.variants === "object") {
+    const urls = out.get(o.assetId) ?? new Set<string>();
+    for (const u of Object.values(o.variants as Record<string, unknown>)) if (typeof u === "string") urls.add(u);
+    if (typeof o.src === "string") urls.add(o.src);
+    out.set(o.assetId, urls);
+  }
+  for (const v of Object.values(o)) collectImages(v, out);
+}
+
+export async function buildExportHtml(brand: { id: string; slug: string; defaultWaNumber: string | null }, data: PageData): Promise<ExportResult> {
+  const warnings: string[] = [];
+  const removed = new Set<string>();
+  const content = stripServerBlocks(data.content, removed);
+  for (const t of removed) warnings.push(SERVER_BLOCKS[t]);
+  const clean: PageData = { ...data, content };
+
+  let hasSticky = false;
+  let hasYoutube = false;
+  walkBlocks(clean, (b) => {
+    if (b.type === "StickyCta") hasSticky = true;
+    if (b.type === "Video" && b.props.source !== "mp4") hasYoutube = true;
+  });
+  if (hasYoutube) warnings.push("Video YouTube bisa diblokir builder lain (Scalev hanya mengizinkan iframe dari domainnya sendiri). Cek setelah ditempel.");
+
+  const root: RootProps = { ...DEFAULT_ROOT, ...((clean.root?.props ?? {}) as Partial<RootProps>) };
+  const imageUrls = new Map<string, Set<string>>();
+  collectImages(clean, imageUrls);
+  const assets = imageUrls.size
+    ? await prisma.asset.findMany({ where: { brandId: brand.id, id: { in: [...imageUrls.keys()] } }, select: { id: true, originalName: true, variants: true, externalUrl: true } })
+    : [];
+
+  const origin = new URL(brandPageUrl(brand.slug, null)).origin;
+  const abs = (u: string) => (u.startsWith("/") ? origin + u : u);
+  // Our variant URL -> the replacement on the other platform (or our absolute URL).
+  const external = new Map<string, string>();
+  const images: ExportImage[] = [];
+  for (const a of assets) {
+    const v = (a.variants ?? {}) as Record<string, string>;
+    const preview = v["480"] ?? Object.values(v)[0] ?? "";
+    images.push({ assetId: a.id, name: a.originalName, preview, externalUrl: a.externalUrl });
+    if (a.externalUrl) for (const u of imageUrls.get(a.id) ?? []) external.set(u, a.externalUrl);
+  }
+  const missing = images.filter((i) => !i.externalUrl).length;
+  if (missing) warnings.push(`${missing} gambar belum punya link di builder tujuan, jadi masih memakai link LP builder. Di Scalev gambar ini akan diblokir.`);
+
+  let body = renderToHtml(renderBlocks(clean.content, { isEditing: false, defaultWa: brand.defaultWaNumber, pageId: "" }));
+  // <img>: one external URL replaces the whole responsive set.
+  body = body.replace(/<img\b[^>]*>/g, (tag) => {
+    const src = tag.match(/\ssrc="([^"]*)"/)?.[1];
+    const ext = src ? external.get(src) : undefined;
+    if (!ext) return tag;
+    return tag.replace(/\ssrc="[^"]*"/, ` src="${escapeHtml(ext)}"`).replace(/\ssrcset="[^"]*"/, "").replace(/\ssizes="[^"]*"/, "");
+  });
+  // Button icons ship with the app; inline them, since data: images are allowed where other hosts are not.
+  const icons = new Map<string, string>();
+  const icon = (u: string) => {
+    if (!icons.has(u)) {
+      const name = u.slice("/lpb/logo/".length);
+      let out = abs(u);
+      if (/^[a-z]+-(white|color)\.(svg|png)$/.test(name)) {
+        try {
+          const file = readFileSync(path.join(process.cwd(), "public/lpb/logo", name));
+          out = `data:${name.endsWith(".svg") ? "image/svg+xml" : "image/png"};base64,${file.toString("base64")}`;
+        } catch {}
+      }
+      icons.set(u, out);
+    }
+    return icons.get(u)!;
+  };
+  const fixUrls = (s: string) =>
+    s.replace(/\/lpb-media\/[^"'\s),]+/g, (u) => external.get(u) ?? abs(u)).replace(/(?<![\w.:/-])\/lpb\/logo\/[a-z]+-(?:white|color)\.(?:svg|png)/g, icon);
+  body = fixUrls(body);
+  const pageStyle = fixUrls(escapeHtml(styleToString(rootStyle(root, hasSticky) as Record<string, unknown>)));
+
+  const font = googleFontHref(root.font);
+  const runtime = readRuntime();
+  const html = [
+    `<!-- Dibuat dengan LP builder Scail. Tempel utuh di halaman HTML; jangan dipotong. -->`,
+    font ? `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${font}">` : "",
+    `<style>${BASE_CSS}</style>`,
+    `<div class="lpb-page" style="${pageStyle}"><div class="lpb-wrap">${body}</div></div>`,
+    runtime ? `<script>${runtime}</script>` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return { html, images, warnings };
+}
