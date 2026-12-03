@@ -121,7 +121,7 @@ export function orderFormScripts(o: OrderFormOptions): string {
         provinces: sp.javaOnly ? JAVA_PROVINCES : [],
         label: sp.max ? `Potongan ongkir${area}` : `Gratis ongkir${area}`,
         note: sp.max
-          ? `Gratis ongkir${area} sampai ${rp(sp.max)}.${sp.codFullOnly ? ` Untuk COD, gratis kalau ongkirnya maksimal ${rp(sp.max)}.` : ""}`
+          ? `Gratis ongkir${area} sampai ${rp(sp.max)}.`
           : `Gratis ongkir${area}.`,
       }
     : null;
