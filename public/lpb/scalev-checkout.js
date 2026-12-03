@@ -71,6 +71,35 @@
     return state.location ? { subdistrictId: state.location.id, postalCode: state.postal || undefined } : null;
   }
 
+  /* ---------- shipping promo (e.g. free shipping on Java) ---------- */
+  var promo = cfg.shipPromo && cfg.shipPromo.code ? cfg.shipPromo : null;
+  var promoBroken = false;
+  function inArea() {
+    if (!promo) return false;
+    var prov = (state.location && state.location.province) || "";
+    if (!promo.provinces || !promo.provinces.length) return true;
+    return promo.provinces.indexOf(prov) !== -1;
+  }
+  // COD only qualifies when the whole fee is covered; other methods get up to `max` off.
+  function promoFor(o) {
+    if (!promo || promoBroken || !o || !inArea()) return null;
+    var cost = Number(o.cost) || 0;
+    var max = Number(promo.max) || 0;
+    if (cost <= 0) return null;
+    if (state.payment === "cod" && promo.codFullOnly && cost > max) return null;
+    var off = max > 0 ? Math.min(cost, max) : cost;
+    return { off: off, pay: cost - off };
+  }
+  function activeCode() {
+    return promoFor(state.shipping) ? promo.code : "";
+  }
+  function allowedCourier(o) {
+    var list = cfg.couriers || [];
+    if (!list.length) return true;
+    var code = String(o.courierCode || "").toLowerCase();
+    return list.indexOf(code) !== -1;
+  }
+
   /* ---------- products ---------- */
   function buildItems(store) {
     var out = [];
@@ -154,7 +183,7 @@
         list.innerHTML = rows
           .map(function (r) {
             var label = [r.provinceName, r.cityName, r.name].filter(Boolean).join(", ");
-            return '<li><button type="button" data-id="' + esc(r.id) + '" data-label="' + esc(label) + '">' + esc(label) + "</button></li>";
+            return '<li><button type="button" data-id="' + esc(r.id) + '" data-label="' + esc(label) + '" data-prov="' + esc(r.provinceName || "") + '">' + esc(label) + "</button></li>";
           })
           .join("");
       })
@@ -163,8 +192,8 @@
       });
   }, 350);
 
-  function pickLocation(id, label) {
-    state.location = { id: Number(id), label: label };
+  function pickLocation(id, label, province) {
+    state.location = { id: Number(id), label: label, province: province || "" };
     state.postal = "";
     var input = $("[data-sco-loc]");
     input.value = label;
@@ -195,6 +224,19 @@
   }
 
   /* ---------- shipping ---------- */
+  function shipPrice(o) {
+    var pr = promoFor(o);
+    if (!pr) return "<b>" + rupiah(o.cost) + "</b>";
+    return '<span class="sco-shipp"><s>' + rupiah(o.cost) + "</s><b>" + (pr.pay > 0 ? rupiah(pr.pay) : "Gratis") + "</b></span>";
+  }
+  function promoNote() {
+    var el = $("[data-sco-promo]");
+    if (!el) return;
+    if (!promo) return (el.hidden = true);
+    el.hidden = false;
+    el.textContent = promo.note || "";
+  }
+
   function renderShipping(text) {
     var box = $("[data-sco-ship]");
     if (text) {
@@ -208,7 +250,7 @@
           '<label class="sco-opt"><input type="radio" name="sco-ship" value="' + idx + '"' + (on ? " checked" : "") + ">" +
           (o.logoUrl ? '<img src="' + esc(o.logoUrl) + '" alt="" loading="lazy">' : "") +
           "<span>" + esc((o.courierCode ? o.courierCode.toUpperCase() + " " : "") + (o.name || "")) +
-          (o.etd ? ' <small>(' + esc(o.etd) + " hari)</small>" : "") + "</span><b>" + rupiah(o.cost) + "</b></label>"
+          (o.etd ? ' <small>(' + esc(o.etd) + " hari)</small>" : "") + "</span>" + shipPrice(o) + "</label>"
         );
       })
       .join("");
@@ -228,11 +270,11 @@
       .shippingOptions({ items: items, destination: dest, paymentMethod: state.payment })
       .then(function (opts) {
         if (my !== seq.ship) return;
-        state.shippingOptions = (opts || []).slice().sort(function (a, b) {
+        state.shippingOptions = (opts || []).filter(allowedCourier).sort(function (a, b) {
           return (Number(a.cost) || 0) - (Number(b.cost) || 0);
         });
         state.shipping = state.shippingOptions[0] || null;
-        if (!state.shippingOptions.length) renderShipping("Belum ada kurir untuk alamat dan pembayaran ini.");
+        if (!state.shippingOptions.length) renderShipping((cfg.couriers || []).length ? "JNE belum tersedia untuk alamat dan pembayaran ini." : "Belum ada kurir untuk alamat dan pembayaran ini.");
         else renderShipping();
         refreshSummary();
       })
@@ -268,18 +310,26 @@
     var my = ++seq.sum;
     renderSummary(base, null, "Menghitung total…");
     S.checkout
-      .estimateSummary({ items: items, destination: destination(), paymentMethod: state.payment, shipping: state.shipping })
+      .estimateSummary(withCode({ items: items, destination: destination(), paymentMethod: state.payment, shipping: state.shipping, includeBreakdown: true }))
       .then(function (s) {
         if (my !== seq.sum) return;
         var rows = [["Subtotal produk", rupiah(s.productPrice)]];
         if (Number(s.productDiscount)) rows.push(["Diskon", "-" + rupiah(s.productDiscount)]);
         rows.push(["Ongkir", rupiah(s.shippingCost)]);
+        var shipOff = Number(s.shippingDiscount) || Number(s.discountCodeDiscount) || 0;
+        if (shipOff) rows.push([(promo && promo.label) || "Potongan ongkir", "-" + rupiah(shipOff)]);
         if (Number(s.otherIncome)) rows.push([s.otherIncomeName || "Biaya lain", rupiah(s.otherIncome)]);
         if (Number(s.serviceFee)) rows.push(["Biaya layanan", rupiah(s.serviceFee)]);
         renderSummary(rows, s.grossRevenue);
       })
       .catch(function () {
         if (my !== seq.sum) return;
+        // A rejected promo code must never block checkout: drop it and price normally.
+        if (activeCode() && !promoBroken) {
+          promoBroken = true;
+          renderShipping();
+          return refreshSummary();
+        }
         renderSummary(base.concat([["Ongkir", rupiah(state.shipping.cost)]]), subtotal() + (Number(state.shipping.cost) || 0), "Total akhir dihitung ulang saat pesanan dibuat.");
       });
   }, 200);
@@ -293,6 +343,12 @@
     } catch (e) {}
   }, 800);
 
+  function withCode(p) {
+    var c = activeCode();
+    if (c) p.discountCode = c;
+    return p;
+  }
+
   function payload(withShipping) {
     var f = form.elements;
     var p = {
@@ -303,7 +359,10 @@
     };
     var email = f["sco-email"] ? f["sco-email"].value.trim() : "";
     if (email) p.customer.email = email;
-    if (withShipping) p.shipping = state.shipping;
+    if (withShipping) {
+      p.shipping = state.shipping;
+      withCode(p);
+    }
     return p;
   }
 
@@ -390,6 +449,7 @@
     renderItems();
     renderPayments();
     renderShipping("Isi kecamatan/kelurahan dulu, ongkir muncul di sini.");
+    promoNote();
     renderSummary(state.items.some(function (i) { return i.qty > 0; }) ? [["Subtotal produk", rupiah(subtotal())]] : [], null, null);
     refreshSummary();
 
@@ -409,7 +469,7 @@
         refreshShipping();
         pushIntent();
       } else if (b.hasAttribute("data-id")) {
-        pickLocation(b.getAttribute("data-id"), b.getAttribute("data-label"));
+        pickLocation(b.getAttribute("data-id"), b.getAttribute("data-label"), b.getAttribute("data-prov"));
         pushIntent();
       }
     });

@@ -71,6 +71,17 @@ export async function pushPageToScalev(
         .filter(([k, v]) => /^[vb]\d+$/.test(k) && Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) < 1e9)
         .map(([k, v]) => [k, Math.round(Number(v))]),
     ),
+    couriers: (Array.isArray(input.form?.couriers) ? input.form.couriers : [])
+      .map((c) => String(c).trim().toLowerCase())
+      .filter((c) => /^[a-z0-9_-]{2,20}$/.test(c))
+      .slice(0, 10),
+    shipPromo: (() => {
+      const sp = input.form?.shipPromo;
+      const code = String(sp?.code ?? "").toUpperCase().replace(/\s+/g, "");
+      if (!sp || !/^[A-Z0-9_-]{3,40}$/.test(code)) return null;
+      const max = Math.max(0, Math.round(Number(sp.max) || 0));
+      return { code, max, javaOnly: !!sp.javaOnly, codFullOnly: !!sp.codFullOnly };
+    })(),
   };
   const fbPixelIds = ints(input.fbPixelIds);
   const tiktokPixelIds = ints(input.tiktokPixelIds);

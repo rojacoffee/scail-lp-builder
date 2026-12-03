@@ -233,6 +233,59 @@ export function ScalevPushButton({ pageId, pageSlug, brandSlug }: { pageId: stri
                       <option value="order_page">Halaman detail pesanan</option>
                     </select>
                   </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="sc-couriers">Kurir yang boleh dipilih</Label>
+                    <Input
+                      id="sc-couriers"
+                      value={(form.form.couriers ?? []).join(", ")}
+                      onChange={(e) => set("form", { ...form.form, couriers: e.target.value.split(/[,\s]+/).filter(Boolean) })}
+                      placeholder="kosong = semua kurir toko, contoh: jne"
+                      className="font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="sc-promo">Kode diskon ongkir (dari Scalev)</Label>
+                    <Input
+                      id="sc-promo"
+                      value={form.form.shipPromo?.code ?? ""}
+                      onChange={(e) =>
+                        set("form", {
+                          ...form.form,
+                          shipPromo: e.target.value.trim()
+                            ? { code: e.target.value.toUpperCase(), max: form.form.shipPromo?.max ?? 20000, javaOnly: form.form.shipPromo?.javaOnly ?? true, codFullOnly: form.form.shipPromo?.codFullOnly ?? true }
+                            : null,
+                        })
+                      }
+                      placeholder="kosong = tanpa promo ongkir"
+                      className="font-mono"
+                    />
+                  </div>
+                  {form.form.shipPromo ? (
+                    <div className="space-y-1 rounded-md border p-2 sm:col-span-2">
+                      <label className="flex items-center gap-2 text-sm">
+                        Potongan maksimal (harus sama dengan setelan kode di Scalev)
+                        <Input
+                          inputMode="numeric"
+                          aria-label="Potongan ongkir maksimal"
+                          value={form.form.shipPromo.max ? String(form.form.shipPromo.max) : ""}
+                          onChange={(e) => set("form", { ...form.form, shipPromo: { ...form.form.shipPromo!, max: Number(e.target.value.replace(/\D/g, "")) || 0 } })}
+                          className="h-8 w-32 font-mono"
+                        />
+                      </label>
+                      <Check
+                        checked={form.form.shipPromo.javaOnly}
+                        onChange={() => set("form", { ...form.form, shipPromo: { ...form.form.shipPromo!, javaOnly: !form.form.shipPromo!.javaOnly } })}
+                      >
+                        Hanya alamat di provinsi Pulau Jawa (Banten, DKI, Jabar, Jateng, DIY, Jatim)
+                      </Check>
+                      <Check
+                        checked={form.form.shipPromo.codFullOnly}
+                        onChange={() => set("form", { ...form.form, shipPromo: { ...form.form.shipPromo!, codFullOnly: !form.form.shipPromo!.codFullOnly } })}
+                      >
+                        COD hanya dapat promo kalau ongkirnya tidak lebih dari potongan maksimal (lebih dari itu bayar penuh)
+                      </Check>
+                    </div>
+                  ) : null}
                   <div className="space-y-1 sm:col-span-2">
                     <Check checked={form.waToOrder} onChange={() => set("waToOrder", !form.waToOrder)}>
                       Tombol WhatsApp di halaman diarahkan ke form order

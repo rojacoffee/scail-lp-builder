@@ -10,7 +10,14 @@ export type OrderFormOptions = {
   askEmail: boolean;
   /** Strikethrough prices shown next to Scalev's price, keyed "v<variantId>" / "b<bundlePriceOptionId>". Display only. */
   compare?: Record<string, number>;
+  /** Courier codes the buyer may pick (e.g. ["jne"]); empty = all couriers of the store. */
+  couriers?: string[];
+  /** Shipping discount code applied by the form when the rules match (Scalev cannot scope codes by region or fee). */
+  shipPromo?: { code: string; max: number; javaOnly: boolean; codFullOnly: boolean } | null;
 };
+
+export const JAVA_PROVINCES = ["Banten", "DKI Jakarta", "Jawa Barat", "Jawa Tengah", "DI Yogyakarta", "Jawa Timur"];
+const rp = (n: number) => "Rp" + Math.round(n).toLocaleString("id-ID");
 
 export const DEFAULT_FORM: OrderFormOptions = { title: "Form Pemesanan", buttonText: "Pesan Sekarang", accent: "#16a34a", askEmail: false };
 
@@ -45,6 +52,10 @@ const CSS = `
 .sco-opt span{flex:1;min-width:0}
 .sco-opt small{color:#6b7280}
 .sco-opt b{white-space:nowrap}
+.sco-shipp{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}
+.sco-shipp s{font-size:12px;color:#6b7280}
+.sco-shipp b{color:var(--sco-accent)}
+.sco-promo{margin:0;font-size:13px;font-weight:600;color:#166534;background:#f0fdf4;border-radius:10px;padding:8px 10px}
 .sco-loc{position:relative}
 .sco-loc-list{list-style:none;margin:4px 0 0;padding:4px;border:1px solid #d1d5db;border-radius:10px;max-height:240px;overflow:auto;background:#fff}
 .sco-loc-list button{display:block;width:100%;text-align:left;font:inherit;font-size:14px;padding:10px;border:0;background:none;border-radius:8px;cursor:pointer;color:#111}
@@ -89,7 +100,7 @@ ${o.askEmail ? `<label class="sco-f">Email (opsional)<input type="email" name="s
 <label class="sco-f">Alamat lengkap<textarea name="sco-address" autocomplete="street-address" placeholder="Nama jalan, nomor rumah, RT/RW, patokan" required></textarea></label>
 </fieldset>
 <fieldset><legend>Pembayaran</legend><div data-sco-pay style="display:grid;gap:8px"></div></fieldset>
-<fieldset><legend>Pengiriman</legend><div data-sco-ship style="display:grid;gap:8px"></div></fieldset>
+<fieldset><legend>Pengiriman</legend><p class="sco-promo" data-sco-promo hidden></p><div data-sco-ship style="display:grid;gap:8px"></div></fieldset>
 <fieldset><legend>Ringkasan</legend><div data-sco-sum></div></fieldset>
 <p class="sco-msg" data-sco-msg role="alert" hidden></p>
 <button type="submit" class="sco-submit" data-sco-submit disabled>${escapeHtml(o.buttonText || DEFAULT_FORM.buttonText)}</button>
@@ -100,6 +111,20 @@ ${o.askEmail ? `<label class="sco-f">Email (opsional)<input type="email" name="s
 
 /** Script tags for the form; must come last in <body> (Scalev inserts its runtime before the trailing script). */
 export function orderFormScripts(o: OrderFormOptions): string {
-  const cfg = JSON.stringify({ buttonText: o.buttonText || DEFAULT_FORM.buttonText, compare: o.compare ?? {} }).replace(/</g, "\\u003c");
+  const sp = o.shipPromo?.code ? o.shipPromo : null;
+  const area = sp?.javaOnly ? " Pulau Jawa" : "";
+  const shipPromo = sp
+    ? {
+        code: sp.code,
+        max: sp.max,
+        codFullOnly: sp.codFullOnly,
+        provinces: sp.javaOnly ? JAVA_PROVINCES : [],
+        label: sp.max ? `Potongan ongkir${area}` : `Gratis ongkir${area}`,
+        note: sp.max
+          ? `Gratis ongkir${area} sampai ${rp(sp.max)}.${sp.codFullOnly ? ` Untuk COD, gratis kalau ongkirnya maksimal ${rp(sp.max)}.` : ""}`
+          : `Gratis ongkir${area}.`,
+      }
+    : null;
+  const cfg = JSON.stringify({ buttonText: o.buttonText || DEFAULT_FORM.buttonText, compare: o.compare ?? {}, couriers: o.couriers ?? [], shipPromo }).replace(/</g, "\\u003c");
   return `<script type="application/json" id="lpb-order-config">${cfg}</script>\n<script>${readScript()}</script>`;
 }
