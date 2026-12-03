@@ -20,7 +20,7 @@ export type PageScalev = {
   tiktokPixelIds?: number[];
   afterSubmit?: AfterSubmit;
   formTitle?: string;
-  form?: { title: string; buttonText: string; accent: string; askEmail: boolean };
+  form?: { title: string; buttonText: string; accent: string; askEmail: boolean; compare?: Record<string, number> };
   waToOrder?: boolean;
   submitEvent?: string;
   sentAt?: string;

@@ -8,6 +8,8 @@ export type OrderFormOptions = {
   buttonText: string;
   accent: string;
   askEmail: boolean;
+  /** Strikethrough prices shown next to Scalev's price, keyed "v<variantId>" / "b<bundlePriceOptionId>". Display only. */
+  compare?: Record<string, number>;
 };
 
 export const DEFAULT_FORM: OrderFormOptions = { title: "Form Pemesanan", buttonText: "Pesan Sekarang", accent: "#16a34a", askEmail: false };
@@ -28,7 +30,9 @@ const CSS = `
 .sco-item.sco-on{border-color:var(--sco-accent);background:color-mix(in srgb,var(--sco-accent) 7%,#fff)}
 .sco-item-text{flex:1;min-width:0}
 .sco-item-name{font-weight:600;font-size:14px;line-height:1.3}
-.sco-item-price{font-size:14px;color:#4b5563;margin-top:2px}
+.sco-item-price{font-size:14px;color:#111;font-weight:700;margin-top:2px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.sco-item-price s{color:#6b7280;font-weight:400}
+.sco-save{font-size:11px;font-weight:700;color:#fff;background:var(--sco-accent);border-radius:999px;padding:2px 7px}
 .sco-qty{display:flex;align-items:center;gap:6px}
 .sco-qty span{min-width:22px;text-align:center;font-weight:700}
 .sco-qty button{width:40px;height:40px;border-radius:10px;border:1px solid #d1d5db;background:#fff;font-size:20px;line-height:1;cursor:pointer;color:#111}
@@ -96,6 +100,6 @@ ${o.askEmail ? `<label class="sco-f">Email (opsional)<input type="email" name="s
 
 /** Script tags for the form; must come last in <body> (Scalev inserts its runtime before the trailing script). */
 export function orderFormScripts(o: OrderFormOptions): string {
-  const cfg = JSON.stringify({ buttonText: o.buttonText || DEFAULT_FORM.buttonText }).replace(/</g, "\\u003c");
+  const cfg = JSON.stringify({ buttonText: o.buttonText || DEFAULT_FORM.buttonText, compare: o.compare ?? {} }).replace(/</g, "\\u003c");
   return `<script type="application/json" id="lpb-order-config">${cfg}</script>\n<script>${readScript()}</script>`;
 }

@@ -66,6 +66,11 @@ export async function pushPageToScalev(
     buttonText: String(input.form?.buttonText ?? "").slice(0, 60) || DEFAULT_FORM.buttonText,
     accent: String(input.form?.accent ?? DEFAULT_FORM.accent),
     askEmail: !!input.form?.askEmail,
+    compare: Object.fromEntries(
+      Object.entries(input.form?.compare ?? {})
+        .filter(([k, v]) => /^[vb]\d+$/.test(k) && Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) < 1e9)
+        .map(([k, v]) => [k, Math.round(Number(v))]),
+    ),
   };
   const fbPixelIds = ints(input.fbPixelIds);
   const tiktokPixelIds = ints(input.tiktokPixelIds);

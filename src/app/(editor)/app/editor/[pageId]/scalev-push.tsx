@@ -16,6 +16,25 @@ const rp = (n: number | null) => (n == null ? "" : "Rp" + Math.round(n).toLocale
 const toggle = (list: number[], id: number) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 const selectCls = "h-9 w-full rounded-md border bg-background px-2 text-sm";
 
+function CompareInput({ value, onChange, label }: { value: number | undefined; onChange: (v: number | undefined) => void; label: string }) {
+  return (
+    <label className="ml-7 flex items-center gap-2 pb-1 text-xs text-muted-foreground">
+      Harga coret
+      <Input
+        inputMode="numeric"
+        aria-label={`Harga coret ${label}`}
+        value={value ? String(value) : ""}
+        onChange={(e) => {
+          const n = Number(e.target.value.replace(/\D/g, ""));
+          onChange(n > 0 ? n : undefined);
+        }}
+        placeholder="kosong = tanpa coret"
+        className="h-7 w-36 font-mono text-xs"
+      />
+    </label>
+  );
+}
+
 function Check({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: React.ReactNode }) {
   return (
     <label className="flex cursor-pointer items-start gap-2 rounded-md px-1 py-1 text-sm hover:bg-muted/60">
@@ -80,6 +99,14 @@ export function ScalevPushButton({ pageId, pageSlug, brandSlug }: { pageId: stri
     });
 
   const set = <K extends keyof PushInput>(k: K, v: PushInput[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
+  const setCompare = (k: string, n: number | undefined) =>
+    setForm((f) => {
+      if (!f) return f;
+      const compare = { ...(f.form.compare ?? {}) };
+      if (n) compare[k] = n;
+      else delete compare[k];
+      return { ...f, form: { ...f.form, compare } };
+    });
   const withForm = !!form && form.variantIds.length + form.bundleIds.length > 0;
   const sent = !!cat?.saved.pageId;
 
@@ -144,24 +171,32 @@ export function ScalevPushButton({ pageId, pageSlug, brandSlug }: { pageId: stri
 
               <section className="space-y-1.5">
                 <h3 className="text-sm font-medium text-ink">Produk di form order</h3>
-                <p className="text-xs text-muted-foreground">Kosongkan semua kalau halaman ini tanpa form (cuma halaman jualan).</p>
+                <p className="text-xs text-muted-foreground">
+                  Kosongkan semua kalau halaman ini tanpa form (cuma halaman jualan). Harga coret cuma tampilan; yang ditagih tetap harga Scalev.
+                </p>
                 <div className="max-h-56 overflow-y-auto rounded-md border p-1.5">
                   {cat.products.length + cat.bundles.length === 0 ? <p className="p-2 text-sm text-muted-foreground">Belum ada produk di toko ini.</p> : null}
                   {cat.products.map((p) =>
                     p.variants.map((v) => (
-                      <Check key={`v${v.id}`} checked={form.variantIds.includes(v.id)} onChange={() => set("variantIds", toggle(form.variantIds, v.id))}>
-                        {p.variants.length > 1 || v.name !== p.name ? v.name : p.name} <span className="text-muted-foreground">{rp(v.price)}</span>
-                        {!p.visible ? <span className="text-xs text-muted-foreground"> (disembunyikan)</span> : null}
-                      </Check>
+                      <div key={`v${v.id}`}>
+                        <Check checked={form.variantIds.includes(v.id)} onChange={() => set("variantIds", toggle(form.variantIds, v.id))}>
+                          {p.variants.length > 1 || v.name !== p.name ? v.name : p.name} <span className="text-muted-foreground">{rp(v.price)}</span>
+                          {!p.visible ? <span className="text-xs text-muted-foreground"> (disembunyikan)</span> : null}
+                        </Check>
+                        {form.variantIds.includes(v.id) ? <CompareInput label={v.name} value={form.form.compare?.[`v${v.id}`]} onChange={(n) => setCompare(`v${v.id}`, n)} /> : null}
+                      </div>
                     )),
                   )}
                   {cat.bundles.map((b) =>
                     b.options.map((o) => (
-                      <Check key={`b${o.id}`} checked={form.bundleIds.includes(o.id)} onChange={() => set("bundleIds", toggle(form.bundleIds, o.id))}>
-                        {b.name}
-                        {o.name && o.name !== b.name ? ` - ${o.name}` : ""} <span className="text-muted-foreground">{rp(o.price)}</span>
-                        <span className="text-xs text-muted-foreground"> (bundle)</span>
-                      </Check>
+                      <div key={`b${o.id}`}>
+                        <Check checked={form.bundleIds.includes(o.id)} onChange={() => set("bundleIds", toggle(form.bundleIds, o.id))}>
+                          {b.name}
+                          {o.name && o.name !== b.name ? ` - ${o.name}` : ""} <span className="text-muted-foreground">{rp(o.price)}</span>
+                          <span className="text-xs text-muted-foreground"> (bundle)</span>
+                        </Check>
+                        {form.bundleIds.includes(o.id) ? <CompareInput label={b.name} value={form.form.compare?.[`b${o.id}`]} onChange={(n) => setCompare(`b${o.id}`, n)} /> : null}
+                      </div>
                     )),
                   )}
                 </div>

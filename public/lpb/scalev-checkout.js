@@ -88,6 +88,13 @@
     return out;
   }
 
+  function priceHtml(i) {
+    var was = Number((cfg.compare || {})[i.key]) || 0;
+    if (!(was > i.price)) return rupiah(i.price);
+    var pct = Math.round(((was - i.price) / was) * 100);
+    return "<s>" + rupiah(was) + "</s><span>" + rupiah(i.price) + "</span>" + (pct >= 1 ? '<span class="sco-save">Hemat ' + pct + "%</span>" : "");
+  }
+
   function renderItems() {
     var box = $("[data-sco-items]");
     box.innerHTML = state.items
@@ -96,7 +103,7 @@
         return (
           '<div class="sco-item' + (i.qty > 0 ? " sco-on" : "") + '" data-key="' + esc(i.key) + '">' +
           '<div class="sco-item-text"><div class="sco-item-name">' + esc(i.name) + "</div>" +
-          '<div class="sco-item-price">' + (out ? "Stok habis" : rupiah(i.price)) + "</div></div>" +
+          '<div class="sco-item-price">' + (out ? "Stok habis" : priceHtml(i)) + "</div></div>" +
           '<div class="sco-qty">' +
           '<button type="button" data-d="-1" aria-label="Kurangi ' + esc(i.name) + '"' + (i.qty <= 0 ? " disabled" : "") + ">&minus;</button>" +
           '<span aria-live="polite">' + i.qty + "</span>" +
