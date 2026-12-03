@@ -174,9 +174,24 @@ export const listFbPixels = (key: string) => listPixels(key, "/fb-pixels");
 export const listTiktokPixels = (key: string) => listPixels(key, "/tiktok-pixels");
 
 export type ScalevPage = { id: number; slug: string; unique_id?: string; is_published?: boolean; current_page_display_id?: number | null; store_id?: number | null };
-export type ScalevDisplay = { id: number; version?: number };
+export type ScalevDisplay = { id: number; version?: number; tracking_config_revision?: string | null };
 
 export const createPage = (key: string, body: unknown) => scalevFetch<ScalevPage>(key, "/pages", { method: "POST", body });
 export const getPage = (key: string, id: number) => scalevFetch<ScalevPage>(key, `/pages/${id}`);
 export const updatePage = (key: string, id: number, body: unknown) => scalevFetch<ScalevPage>(key, `/pages/${id}`, { method: "PATCH", body });
 export const createDisplay = (key: string, pageId: number, body: unknown) => scalevFetch<ScalevDisplay>(key, `/pages/${pageId}/page-displays`, { method: "POST", body });
+export const getDisplay = (key: string, pageId: number, id: number) => scalevFetch<ScalevDisplay>(key, `/pages/${pageId}/page-displays/${id}`);
+
+/**
+ * Scalev rejects a new display whose tracking settings are based on an older revision
+ * (e.g. after the page was published or edited in the Scalev dashboard). Returns the
+ * revision of the newest display so the next one is accepted.
+ */
+export async function latestTrackingRevision(key: string, pageId: number): Promise<string | null> {
+  const r = await scalevFetch<Paged<ScalevDisplay> | ScalevDisplay[]>(key, `/pages/${pageId}/page-displays?page_size=100`);
+  const rows = Array.isArray(r) ? r : (r.data ?? []);
+  const newest = rows.reduce<ScalevDisplay | null>((a, b) => (!a || b.id > a.id ? b : a), null);
+  if (!newest) return null;
+  const d = newest.tracking_config_revision !== undefined ? newest : await getDisplay(key, pageId, newest.id);
+  return d.tracking_config_revision ?? null;
+}

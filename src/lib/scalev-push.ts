@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/audit";
 import { buildExportHtml } from "@/lib/export-html";
 import { DEFAULT_FORM, type OrderFormOptions } from "@/lib/scalev-form";
-import { ScalevError, createDisplay, createPage, readPageScalev, updatePage, type AfterSubmit, type PageScalev } from "@/lib/scalev";
+import { ScalevError, createDisplay, createPage, getPage, latestTrackingRevision, readPageScalev, updatePage, type AfterSubmit, type PageScalev } from "@/lib/scalev";
 import type { PageData } from "@/blocks/render";
 
 const MAX_DATA = 2_000_000;
@@ -139,7 +139,11 @@ export async function pushPageToScalev(
   try {
     if (scalevPageId) {
       try {
-        const d = await createDisplay(key, scalevPageId, display);
+        // The page may have been published or edited in the Scalev dashboard since the last push.
+        const live = await getPage(key, scalevPageId);
+        published = !!live.is_published;
+        const rev = await latestTrackingRevision(key, scalevPageId);
+        const d = await createDisplay(key, scalevPageId, rev ? { ...display, tracking_config_revision: rev } : display);
         if (input.publish) {
           await updatePage(key, scalevPageId, { is_published: true, current_page_display_id: d.id, ...(slug !== saved.slug ? { slug } : {}) });
           published = true;
