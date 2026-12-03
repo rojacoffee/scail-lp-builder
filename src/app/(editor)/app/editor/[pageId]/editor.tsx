@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ExportHtmlButton } from "./export-html";
+import { ScalevPushButton } from "./scalev-push";
 
 type Issue = { blockId: string; blockType: string; label: string; problem: string };
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
@@ -74,7 +75,7 @@ export function Editor({
   speed,
 }: {
   userId: string;
-  page: { id: string; title: string; status: string; revision: number; data: object; liveVersion: number | null };
+  page: { id: string; slug: string; title: string; status: string; revision: number; data: object; liveVersion: number | null };
   brand: { id: string; slug: string; name: string; defaultWa: string | null; hasPixel: boolean };
   publicUrl: string;
   speed: SpeedContext;
@@ -294,6 +295,7 @@ export function Editor({
                 ) : null}
                 <SpeedCheckButton ctx={speed} onResult={setSpeedResult} />
                 <ExportHtmlButton pageId={page.id} fileName={`${brand.slug}-${page.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "halaman"}`} />
+                <ScalevPushButton pageId={page.id} pageSlug={page.slug} brandSlug={brand.slug} />
                 <SaveDraftButton busy={publishing || saveState === "saving"} onSave={saveDraft} />
                 <PublishButton busy={publishing} onPublish={publish} />
                 <ThemeSwitch />

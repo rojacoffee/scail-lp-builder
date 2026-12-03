@@ -8,6 +8,7 @@ import { SLOT_PROPS } from "@/blocks/registry";
 import { DEFAULT_ROOT, googleFontHref, rootStyle, type RootProps } from "@/blocks/root";
 import { brandPageUrl } from "@/lib/hosts";
 import { escapeHtml, renderToHtml, styleToString } from "@/lib/html";
+import { orderFormHtml, orderFormScripts, type OrderFormOptions } from "@/lib/scalev-form";
 
 /**
  * Static HTML of a page for pasting into another site builder (e.g. a Scalev
@@ -25,6 +26,18 @@ const SERVER_BLOCKS: Record<string, string> = {
 
 export type ExportImage = { assetId: string; name: string; preview: string; externalUrl: string | null };
 export type ExportResult = { html: string; images: ExportImage[]; warnings: string[] };
+
+/**
+ * paste: fragment for Scalev's HTML editor (images must be on Scalev's CDN).
+ * scalev: full html_document for the Scalev API, with Scalev's order form at the
+ * bottom; images can stay on our host because the page CSP allows it (imgOrigin).
+ */
+export type ExportOptions =
+  | { target: "paste" }
+  | { target: "scalev"; form: OrderFormOptions | null; waToOrder: boolean; title: string; description: string };
+export type ScalevDocument = ExportResult & { imgOrigin: string; usesFont: boolean };
+
+const WA_HREF = /\shref="https:\/\/(?:wa\.me|api\.whatsapp\.com|web\.whatsapp\.com)\/[^"]*"/;
 
 function readRuntime(): string {
   try {
@@ -67,7 +80,14 @@ function collectImages(value: unknown, out: Map<string, Set<string>>) {
   for (const v of Object.values(o)) collectImages(v, out);
 }
 
-export async function buildExportHtml(brand: { id: string; slug: string; defaultWaNumber: string | null }, data: PageData): Promise<ExportResult> {
+export async function buildExportHtml(brand: { id: string; slug: string; defaultWaNumber: string | null }, data: PageData): Promise<ExportResult>;
+export async function buildExportHtml(brand: { id: string; slug: string; defaultWaNumber: string | null }, data: PageData, opts: ExportOptions & { target: "scalev" }): Promise<ScalevDocument>;
+export async function buildExportHtml(
+  brand: { id: string; slug: string; defaultWaNumber: string | null },
+  data: PageData,
+  opts: ExportOptions = { target: "paste" },
+): Promise<ExportResult | ScalevDocument> {
+  const scalev = opts.target === "scalev" ? opts : null;
   const warnings: string[] = [];
   const removed = new Set<string>();
   const content = stripServerBlocks(data.content, removed);
@@ -101,7 +121,7 @@ export async function buildExportHtml(brand: { id: string; slug: string; default
     if (a.externalUrl) for (const u of imageUrls.get(a.id) ?? []) external.set(u, a.externalUrl);
   }
   const missing = images.filter((i) => !i.externalUrl).length;
-  if (missing) warnings.push(`${missing} gambar belum punya link di builder tujuan, jadi masih memakai link LP builder. Di Scalev gambar ini akan diblokir.`);
+  if (missing && !scalev) warnings.push(`${missing} gambar belum punya link di builder tujuan, jadi masih memakai link LP builder. Di Scalev gambar ini akan diblokir.`);
 
   let body = renderToHtml(renderBlocks(clean.content, { isEditing: false, defaultWa: brand.defaultWaNumber, pageId: "" }));
   // <img>: one external URL replaces the whole responsive set.
@@ -132,12 +152,47 @@ export async function buildExportHtml(brand: { id: string; slug: string; default
       .replace(/^<svg\b/, `<svg class="${cls}" aria-hidden="true" focusable="false"`);
   });
   for (const n of pngIcons) warnings.push(`Ikon ${n} berupa gambar PNG, jadi tidak bisa ditanam di HTML. Ganti ikon tombolnya, atau upload ikon itu ke Scalev dan pasang sebagai ikon gambar sendiri.`);
+  // Order on Scalev instead of chatting: WhatsApp buttons jump to the order form.
+  if (scalev?.form && scalev.waToOrder) {
+    let n = 0;
+    body = body.replace(/<a\b[^>]*>/g, (tag) => {
+      if (!WA_HREF.test(tag)) return tag;
+      n++;
+      return tag.replace(WA_HREF, ' href="#lpb-order"').replace(/\starget="[^"]*"/, "").replace(/\srel="[^"]*"/, "");
+    });
+    if (n) warnings.push(`${n} tombol WhatsApp diarahkan ke form order.`);
+  }
   const fixUrls = (s: string) => s.replace(/\/lpb-media\/[^"'\s),]+/g, (u) => external.get(u) ?? abs(u)).replace(/(?<![\w.:/-])\/lpb\/logo\//g, `${origin}/lpb/logo/`);
   body = fixUrls(body);
   const pageStyle = fixUrls(escapeHtml(styleToString(rootStyle(root, hasSticky) as Record<string, unknown>)));
 
   const font = googleFontHref(root.font);
   const runtime = readRuntime();
+  if (scalev) {
+    const form = scalev.form ? orderFormHtml(scalev.form) : null;
+    const doc = [
+      `<!doctype html>`,
+      `<html lang="id">`,
+      `<head>`,
+      `<meta charset="utf-8">`,
+      `<meta name="viewport" content="width=device-width, initial-scale=1">`,
+      `<title>${escapeHtml(scalev.title)}</title>`,
+      scalev.description ? `<meta name="description" content="${escapeHtml(scalev.description)}">` : "",
+      font ? `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${font}">` : "",
+      `<style>html,body{margin:0;padding:0}${BASE_CSS}${form ? form.css : ""}</style>`,
+      `</head>`,
+      `<body>`,
+      `<!-- Dibuat dengan LP builder Scail. Diubah dari LP builder; edit di Scalev akan tertimpa saat dikirim ulang. -->`,
+      `<div class="lpb-page" style="${pageStyle}"><div class="lpb-wrap">${body}${form ? form.html : ""}</div></div>`,
+      runtime ? `<script>${runtime}</script>` : "",
+      form ? orderFormScripts(scalev.form!) : "",
+      `</body>`,
+      `</html>`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return { html: doc, images, warnings, imgOrigin: origin, usesFont: !!font };
+  }
   const html = [
     `<!-- Dibuat dengan LP builder Scail. Tempel utuh di halaman HTML; jangan dipotong. -->`,
     font ? `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${font}">` : "",

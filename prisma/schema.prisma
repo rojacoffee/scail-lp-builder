@@ -168,6 +168,8 @@ model Brand {
   leadGuard       Json     @default("{}")
   /// Order WA settings (src/lib/wa-orders.ts); {} = defaults.
   orderWa         Json     @default("{}")
+  // Scalev API connection: { keyEnc, keyHint, businessName? }.
+  scalev          Json     @default("{}")
   homePageId      String?  @unique
   active          Boolean  @default(true)
   createdAt       DateTime @default(now())
@@ -235,6 +237,8 @@ model Page {
   publishedVersionId String?    @unique
   noindex            Boolean    @default(false)
   pixelOverride      String[]   @default([])
+  // Copy of this page on Scalev: { pageId, slug, storeId, variantIds, bundleIds, fbPixelIds, tiktokPixelIds, afterSubmit, sentAt, published }.
+  scalev             Json       @default("{}")
   // Trash (status ARCHIVED): when it was moved and the slug it had, for restore.
   trashedAt          DateTime?
   trashedFromSlug    String?

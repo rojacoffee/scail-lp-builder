@@ -3,6 +3,8 @@ import { PageBody } from "@/components/page-header";
 import { BrandWaForm } from "@/components/brand/brand-wa-form";
 import { PlaybookForm } from "@/components/brand/playbook-form";
 import { LeadGuardForm } from "@/components/brand/lead-guard-form";
+import { ScalevKeyForm } from "@/components/brand/scalev-key-form";
+import { readBrandScalev } from "@/lib/scalev";
 import { WebhookManager } from "@/components/brand/webhooks";
 import { prisma } from "@/lib/prisma";
 import { readGuard } from "@/lib/lead-guard";
@@ -39,6 +41,14 @@ export default async function BrandSettingsPage({ params }: PageProps<"/app/b/[b
           akan menganggapnya kesalahan, tapi tetap memberi tahu kalau data tidak mendukung.
         </p>
         <PlaybookForm brandId={brand.id} initial={brand.playbook ?? ""} />
+      </section>
+      <section id="scalev" className="max-w-2xl scroll-mt-4 rounded-xl border bg-card p-5 md:p-6">
+        <h2 className="font-semibold text-ink">Koneksi Scalev</h2>
+        <p className="mb-4 text-sm text-muted-foreground">
+          Halaman bisa dikirim ke Scalev langsung dari editor (tombol &quot;Kirim ke Scalev&quot;), lengkap dengan form order, ongkir, dan pilihan pembayaran dari
+          toko Scalev.
+        </p>
+        <ScalevKeyForm brandId={brand.id} hint={readBrandScalev(brand.scalev).keyHint ?? null} />
       </section>
       <section id="anti-spam" className="max-w-2xl scroll-mt-4 rounded-xl border bg-card p-5 md:p-6">
         <h2 className="font-semibold text-ink">Anti spam form</h2>
