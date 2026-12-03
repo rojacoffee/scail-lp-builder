@@ -339,8 +339,8 @@
         var target = order && typeof order.redirectUrl === "string" ? order.redirectUrl.trim() : "";
         if (target) {
           btn.textContent = "Pesanan dibuat, membuka halaman berikutnya…";
-          if (window.self !== window.top) window.parent.postMessage(target, "*");
-          else window.location.assign(target);
+          // Navigate this frame only: the URL holds the order's secret slug, so it is never posted to a parent window.
+          window.location.assign(target);
         } else {
           btn.textContent = "Pesanan dibuat";
           setMsg(msg, "Pesanan berhasil dibuat" + (order && order.orderId ? " (" + order.orderId + ")" : "") + ". Kami segera menghubungi kamu lewat WhatsApp.", "ok");
