@@ -31,7 +31,8 @@ function propShapeError(value: Record<string, unknown>, template: Record<string,
     const at = `${path}.${key}`;
     if (got === undefined) continue;
     if (want === null) {
-      if (got !== null && !isPlainObject(got)) return at;
+      // null defaults are optional objects (images) or optional numbers (action.value).
+      if (got !== null && !isPlainObject(got) && !(typeof got === "number" && Number.isFinite(got))) return at;
     } else if (Array.isArray(want)) {
       if (!Array.isArray(got)) return at;
       const item = want[0];
