@@ -8,6 +8,8 @@ import { writeAuditLog } from "@/lib/audit";
 import { invalidateBrandCache } from "@/lib/site";
 import { CLARITY_RE, GA4_RE, META_PIXEL_RE, TIKTOK_PIXEL_RE, cleanIdList, scanCustomCode, type ScanResult } from "@/lib/tracking";
 import { readCapiTokens, writeCapiTokens } from "@/lib/capi";
+import { encryptSecret } from "@/lib/crypto";
+import { newOciPassword } from "@/lib/google-oci";
 
 async function brandFor(brandId: string) {
   const user = await getUserForBrand(brandId);
@@ -157,4 +159,23 @@ export async function setPixelOverrideAction(pageId: string, ids: string[]): Pro
   await writeAuditLog({ userId: r.user.id, brandId: r.brand.id, action: "page.pixel_override", targetType: "page", targetId: pageId, meta: { pixelOverride } });
   revalidatePath(`/app/b/${r.brand.slug}/pages/${pageId}`);
   return { ok: "Pixel halaman ini tersimpan." };
+}
+
+/* ------------------------------------------- Google Ads offline conversions */
+
+/** Save the conversion action name; the first save also makes the CSV password. "" turns the feed off. */
+export async function saveGoogleOciAction(brandId: string, name: string, rotate = false): Promise<TrackingState> {
+  const r = await brandFor(brandId);
+  if (!r) return { error: "Tidak diizinkan." };
+  const n = name.trim();
+  if (n.length > 100 || /[",\r\n]/.test(n)) return { error: "Nama konversi maksimal 100 karakter, tanpa tanda kutip atau koma." };
+  const current = await prisma.trackingConfig.findUnique({ where: { brandId } });
+  const data = n
+    ? { googleOciName: n, googleOciPassEnc: rotate || !current?.googleOciPassEnc ? encryptSecret(newOciPassword()) : current.googleOciPassEnc }
+    : { googleOciName: null, googleOciPassEnc: null };
+  await prisma.trackingConfig.upsert({ where: { brandId }, create: { brandId, ...data }, update: data });
+  await writeAuditLog({ userId: r.user.id, brandId, action: "tracking.google_oci", meta: { name: n || null, rotate } });
+  revalidatePath(`/app/b/${r.brand.slug}/tracking`);
+  if (!n) return { ok: "Upload konversi Google Ads dimatikan. Link lama tidak bisa dipakai lagi." };
+  return { ok: rotate ? "Password baru dibuat. Ganti juga password di jadwal upload Google Ads." : "Tersimpan." };
 }

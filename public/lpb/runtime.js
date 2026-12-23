@@ -8,7 +8,7 @@
  */
 (function () {
   "use strict";
-  var FORWARD = /^(utm_[a-z]+|fbclid|ttclid|gclid)$/;
+  var FORWARD = /^(utm_[a-z]+|fbclid|ttclid|gclid|gbraid|wbraid)$/;
   var params = new URLSearchParams(location.search);
   var forwarded = [];
   params.forEach(function (v, k) {
@@ -148,6 +148,8 @@
       vid: vid,
       fbp: cookie("_fbp") || undefined,
       fbc: fbc() || undefined,
+      gk: gclk ? gclk.k : undefined,
+      gv: gclk ? gclk.v : undefined,
       url: location.href.slice(0, 500),
       d: innerWidth < 768 ? "m" : innerWidth < 1024 ? "t" : "d",
       u: { s: params.get("utm_source") || "", m: params.get("utm_medium") || "", c: params.get("utm_campaign") || "", t: params.get("utm_content") || "", r: params.get("utm_term") || "" },
@@ -182,6 +184,25 @@
     var id = params.get("fbclid");
     return id ? "fb.1." + Date.now() + "." + id : "";
   }
+
+  // Google Ads click id (gclid, or gbraid / wbraid on some iOS clicks), kept 90
+  // days so a WhatsApp click on a later visit still links to the ad click.
+  var gclk = (function () {
+    var keys = ["gclid", "gbraid", "wbraid"];
+    for (var i = 0; i < keys.length; i++) {
+      var v = params.get(keys[i]);
+      if (v && /^[A-Za-z0-9_-]{10,300}$/.test(v)) {
+        var hit = { k: keys[i], v: v, t: Date.now() };
+        store("lpb_gclk", JSON.stringify(hit));
+        return hit;
+      }
+    }
+    try {
+      var kept = JSON.parse(store("lpb_gclk") || "null");
+      if (kept && kept.v && Date.now() - kept.t < 90 * 864e5) return kept;
+    } catch (e) {}
+    return null;
+  })();
 
   var vid = store("lpb_vid") || store("lpb_vid", "v." + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
   var attribution = {};

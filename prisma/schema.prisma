@@ -221,6 +221,10 @@ model TrackingConfig {
   leadNotifyEmails  String[] @default([])
   forwardUtmDefault Boolean  @default(true)
   openInAppDefault  Boolean  @default(true)
+  /// Google Ads offline conversion import: conversion action name (exact) and
+  /// AES-GCM of the password Google uses to fetch the scheduled CSV.
+  googleOciName     String?
+  googleOciPassEnc  String?
   updatedAt         DateTime @updatedAt
 
   brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
@@ -618,6 +622,11 @@ model WaClick {
   visitorId String?
   fbp       String?
   fbc       String?
+  /// Google Ads click id from the landing URL (or kept from an earlier visit):
+  /// gclid, or gbraid / wbraid for some iOS clicks. Feeds the offline conversion CSV.
+  gclid     String?
+  gbraid    String?
+  wbraid    String?
   /// AES-GCM; cleared 8 days after the click (Meta only accepts events up to 7 days).
   ipEnc     String?
   uaEnc     String?
